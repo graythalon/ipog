@@ -1,0 +1,23 @@
+# Build outputs & local executables (attach release ZIPs to GitHub Releases instead)
+bin/
+obj/
+dist/
+PodFlow.exe
+PodFlow.old.exe
+
+# Bundled large third-party binaries (distributed in GitHub Release Portable ZIP)
+tools/ffmpeg.exe
+tools/ffprobe.exe
+
+# Runtime / temporary media directories
+converted_videos/
+exported_media/
+temp_uploads/
+simulated_ipod/
+
+# IDE & OS clutter
+.vs/
+*.user
+*.suo
+.DS_Store
+Thumbs.db
