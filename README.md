@@ -4,7 +4,7 @@
 
 # PodFlow
 
-**A fast, modern, 100% native Windows freeware manager for Apple iPod Classic, Video, Nano, and Mini — zero iTunes required.**
+**A fast, modern, 100% native Windows freeware manager for Apple iPod Classic, Video, Nano, and Mini - zero iTunes required.**
 
 [![Release](https://img.shields.io/github/v/release/graythalon/ipog?style=for-the-badge&color=0ea5e9&label=Download)](https://github.com/graythalon/ipog/releases/latest)
 [![Platform](https://img.shields.io/badge/Windows-10%20%2F%2011%20Native%20WPF-2563eb?style=for-the-badge&logo=windows&logoColor=white)](https://github.com/graythalon/ipog/releases/latest)
@@ -21,13 +21,13 @@
 
 ## Features
 
-- **100% Native Windows Desktop App** — Compiled directly to a lightweight native C# / WPF executable (`~550 KB`, `.NET Framework 4.8`, built into Windows 10/11). No Electron, no browser wrapper, no Apple iTunes installation required.
-- **Full iPod Classic 6G / 6.5G / 7G Support (Hash58)** — Auto-detects your iPod's 16-character FireWire GUID directly from Windows USB hardware descriptors / `SysInfoExtended` and cryptographically signs `iTunesDB` with **Hash58** so Classic 6G/6.5G/7G and Nano 3G/4G never show *"0 Songs"*.
-- **Native `ArtworkDB` + RGB565 `.ithmb` Cover Engine** — Reads, preserves, and writes real iPod Classic artwork databases (`56×56`, `128×128`, `320×320` RGB565LE thumbnails) with sparse deduplication and automatic MP3 (`APIC`) / M4A (`covr`) cover extraction.
-- **One-Click Online Album Art Fetch & Visual Verification** — Automatically pulls high-resolution covers from Apple iTunes & Deezer (zero API keys needed), lets you review, approve, skip, cycle matches, search manually, or pick local images **before** writing anything to your iPod.
-- **Hardware-Safe iPod Video Converter** — Converts any `.mp4`, `.mkv`, `.avi`, `.mov`, `.webm`, `.wmv`, or `.flv` into guaranteed iPod-compatible **H.264 Constrained Baseline Level 3.0** (`0` B-frames, `1` ref frame, `yuv420p`, `faststart`, AAC-LC stereo) and transfers directly to your iPod.
-- **Safe Atomic Writes, Immutable Backups & Real Safe Eject** — Creates a permanent `iTunesDB.podflow_orig` & `ArtworkDB.podflow_orig` backup before its first write, keeps 5 rolling snapshots, flushes directly to physical storage (`WriteThrough` + `FlushFileBuffers`), and cleanly locks/dismounts before ejecting.
-- **6 Built-In Themes & 6 Accents** — Dark, Light, OLED Black, Classic Silver, U2 Edition, and Forest, paired with 6 accent colors.
+- **100% Native Windows Desktop App** - Compiled directly to a lightweight native C# / WPF executable (`~550 KB`, `.NET Framework 4.8`, built into Windows 10/11). No Electron, no browser wrapper, no Apple iTunes installation required.
+- **Full iPod Classic 6G / 6.5G / 7G Support (Hash58)** - Auto-detects your iPod's 16-character FireWire GUID directly from Windows USB hardware descriptors / `SysInfoExtended` and cryptographically signs `iTunesDB` with **Hash58** so Classic 6G/6.5G/7G and Nano 3G/4G never show *"0 Songs"*.
+- **Native `ArtworkDB` + RGB565 `.ithmb` Cover Engine** - Reads, preserves, and writes real iPod Classic artwork databases (`56×56`, `128×128`, `320×320` RGB565LE thumbnails) with sparse deduplication and automatic MP3 (`APIC`) / M4A (`covr`) cover extraction.
+- **One-Click Online Album Art Fetch & Visual Verification** - Automatically pulls high-resolution covers from Apple iTunes & Deezer (zero API keys needed), lets you review, approve, skip, cycle matches, search manually, or pick local images **before** writing anything to your iPod.
+- **Hardware-Safe iPod Video Converter** - Converts any `.mp4`, `.mkv`, `.avi`, `.mov`, `.webm`, `.wmv`, or `.flv` into guaranteed iPod-compatible **H.264 Constrained Baseline Level 3.0** (`0` B-frames, `1` ref frame, `yuv420p`, `faststart`, AAC-LC stereo) and transfers directly to your iPod.
+- **Safe Atomic Writes, Immutable Backups & Real Safe Eject** - Creates a permanent `iTunesDB.podflow_orig` & `ArtworkDB.podflow_orig` backup before its first write, keeps 5 rolling snapshots, flushes directly to physical storage (`WriteThrough` + `FlushFileBuffers`), and cleanly locks/dismounts before ejecting.
+- **6 Built-In Themes & 6 Accents** - Dark, Light, OLED Black, Classic Silver, U2 Edition, and Forest, paired with 6 accent colors.
 
 ---
 
@@ -35,9 +35,9 @@
 
 1. Go to the [**Latest Release**](https://github.com/graythalon/ipog/releases/latest) page.
 2. Download one of the two packages:
-   - **`PodFlow-v1.0.0-Windows-Portable.zip` (Recommended)** — Includes `PodFlow.exe` + bundled `tools\ffmpeg.exe` for instant video & FLAC/OGG audio conversion. Extract the ZIP and double-click `PodFlow.exe`.
-   - **`PodFlow.exe` (Standalone, ~550 KB)** — Lightweight standalone binary if you only manage MP3/M4A music & album art (or already have `ffmpeg` in your Windows `PATH`).
-3. Plug in your iPod via USB — PodFlow detects it automatically.
+   - **`PodFlow-v1.0.0-Windows-Portable.zip` (Recommended)** - Includes `PodFlow.exe` + bundled `tools\ffmpeg.exe` for instant video & FLAC/OGG audio conversion. Extract the ZIP and double-click `PodFlow.exe`.
+   - **`PodFlow.exe` (Standalone, ~550 KB)** - Lightweight standalone binary if you only manage MP3/M4A music & album art (or already have `ffmpeg` in your Windows `PATH`).
+3. Plug in your iPod via USB - PodFlow detects it automatically.
 
 > **Note on Windows SmartScreen**: Because PodFlow is free open-source software without a paid code-signing certificate, Windows SmartScreen may show *"Windows protected your PC"* on first launch. Click **More info → Run anyway**, or build directly from source in 2 seconds using [`build.bat`](build.bat).
 
@@ -65,7 +65,7 @@ Plug in your iPod via USB (make sure **Disk Use** is enabled). PodFlow automatic
 Open the **Artwork** tab in the left sidebar. PodFlow groups your songs by album (showing albums missing art first) and automatically preserves or recovers existing covers.
 
 1. Click **`Fetch Missing`** (top-right) to pull covers online using your artist, album, and track names.
-2. **Verify before saving** — nothing is written to your iPod until you click **Apply**:
+2. **Verify before saving** - nothing is written to your iPod until you click **Apply**:
    - **Green border (`Ready`)**: Approved cover queued to save.
    - **Amber border (`Skipped`)**: Ignored cover that will not be written.
    - Use the **4 quick icons** under each album card:
@@ -80,7 +80,7 @@ Open the **Artwork** tab in the left sidebar. PodFlow groups your songs by album
 </div>
 
 #### Manual Cover Picker (`Choose Cover`)
-Click any album cover (or the **🔍** button) to open **Choose Cover**. Type any custom artist, album, or song keywords, press **Enter**, and click any square cover to stage it — or click **`From PC`** to pick a local image file.
+Click any album cover (or the **🔍** button) to open **Choose Cover**. Type any custom artist, album, or song keywords, press **Enter**, and click any square cover to stage it - or click **`From PC`** to pick a local image file.
 
 <div align="center">
 <img src="docs/images/03-cover-picker.png" alt="Step 2b: Choose Cover Modal" width="880" />
@@ -104,10 +104,10 @@ iPod Classic hardware cannot play modern 1080p/4K, MKV, or High-Profile H.264 vi
 
 - **Quick way**: Drag and drop any video onto PodFlow, or click **`+ Add Video`** in the **Videos** tab.
 - **Full control**: Open the **Convert** tab, drop or click to select a video, pick a preset:
-  - `iPod Classic · 640×480 H.264 (Best)` — Crisp TV-out & Classic 5.5G/6G/7G quality
-  - `iPod Classic · 640×360 Widescreen` — 16:9 movies with zero distortion
-  - `iPod 5G/Classic · 320×240 (Small)` — Native LCD resolution, smallest file size
-  - `Legacy MPEG-4 · 640×480` — Maximum legacy compatibility
+  - `iPod Classic · 640×480 H.264 (Best)` - Crisp TV-out & Classic 5.5G/6G/7G quality
+  - `iPod Classic · 640×360 Widescreen` - 16:9 movies with zero distortion
+  - `iPod 5G/Classic · 320×240 (Small)` - Native LCD resolution, smallest file size
+  - `Legacy MPEG-4 · 640×480` - Maximum legacy compatibility
 - Keep **`Transfer to iPod automatically`** checked and click **`Convert`**.
 
 <div align="center">
@@ -121,7 +121,7 @@ iPod Classic hardware cannot play modern 1080p/4K, MKV, or High-Profile H.264 vi
 Click **`Repair`** in the top-left device card at any time to open **Database & Signing**:
 
 - **Hash58 Status**: Shows whether your iPod Classic / Nano FireWire GUID was detected automatically (or lets you type/paste your 16-hex-character USB serial manually if ever needed).
-- **`Rebuild Database`**: Scans every audio/video file inside `iPod_Control\Music`, preserves existing tags & artwork, and rebuilds a fresh, Hash58-signed `iTunesDB` + `ArtworkDB` — ideal if your iPod ever shows *"0 Songs"* while storage is full.
+- **`Rebuild Database`**: Scans every audio/video file inside `iPod_Control\Music`, preserves existing tags & artwork, and rebuilds a fresh, Hash58-signed `iTunesDB` + `ArtworkDB` - ideal if your iPod ever shows *"0 Songs"* while storage is full.
 - **`Restore Backup`**: Restores your untouched original `iTunesDB.podflow_orig` (and `ArtworkDB.podflow_orig`) in one click.
 - **Safe Eject**: Always click the **⏏** eject icon in the device card (or Windows Safely Remove Hardware) before unplugging your iPod.
 
@@ -137,19 +137,19 @@ You can also switch between **Light / Dark** via the top-right sun/moon icon, or
 
 | Model | Generation | Music & Art | Native Video | Signing |
 |---|---|:---:|:---:|---|
-| **iPod Classic 7th Gen** | 2009 (160 GB slim — MC293/MC297) | ✅ Full | ✅ H.264 640×480 | Hash58 (Auto) |
-| **iPod Classic 6.5th Gen** | 2008 (120 GB — MB562/MB565) | ✅ Full | ✅ H.264 640×480 | Hash58 (Auto) |
-| **iPod Classic 6th Gen** | 2007 (80/160 GB — MB029/MB145/MB147/MB150) | ✅ Full | ✅ H.264 640×480 | Hash58 (Auto) |
-| **iPod Video 5G / 5.5G** | 2005–2006 (30/60/80 GB) | ✅ Full | ✅ H.264 640×480 | Standard |
-| **iPod Nano 3rd & 4th Gen** | 2007–2008 | ✅ Full | ✅ H.264 | Hash58 (Auto) |
-| **iPod Nano 1st & 2nd Gen** | 2005–2006 | ✅ Full | — | Standard |
-| **iPod Mini 1st & 2nd Gen** | 2004–2005 | ✅ Full | — | Standard |
+| **iPod Classic 7th Gen** | 2009 (160 GB slim - MC293/MC297) | ✅ Full | ✅ H.264 640×480 | Hash58 (Auto) |
+| **iPod Classic 6.5th Gen** | 2008 (120 GB - MB562/MB565) | ✅ Full | ✅ H.264 640×480 | Hash58 (Auto) |
+| **iPod Classic 6th Gen** | 2007 (80/160 GB - MB029/MB145/MB147/MB150) | ✅ Full | ✅ H.264 640×480 | Hash58 (Auto) |
+| **iPod Video 5G / 5.5G** | 2005-2006 (30/60/80 GB) | ✅ Full | ✅ H.264 640×480 | Standard |
+| **iPod Nano 3rd & 4th Gen** | 2007-2008 | ✅ Full | ✅ H.264 | Hash58 (Auto) |
+| **iPod Nano 1st & 2nd Gen** | 2005-2006 | ✅ Full | - | Standard |
+| **iPod Mini 1st & 2nd Gen** | 2004-2005 | ✅ Full | - | Standard |
 
 ---
 
 ## Building from Source
 
-No Visual Studio installation is required — Windows 10/11 already includes the `.NET Framework 4.8` C# compiler (`csc.exe`).
+No Visual Studio installation is required - Windows 10/11 already includes the `.NET Framework 4.8` C# compiler (`csc.exe`).
 
 ```cmd
 git clone https://github.com/graythalon/ipog.git

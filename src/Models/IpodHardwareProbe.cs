@@ -455,7 +455,7 @@ namespace PodFlow.Models
                     // Flush all OS write buffers to the iPod's physical storage FIRST
                     FlushFileBuffers(handle);
 
-                    // Retry FSCTL_LOCK_VOLUME cleanly — NEVER force-dismount an unlocked dirty volume!
+                    // Retry FSCTL_LOCK_VOLUME cleanly - NEVER force-dismount an unlocked dirty volume!
                     uint returned;
                     bool locked = false;
                     for (int attempt = 0; attempt < 5; attempt++)

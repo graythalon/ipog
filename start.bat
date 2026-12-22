@@ -1,5 +1,5 @@
 @echo off
-title PodFlow — iPod Media & Video Suite
+title PodFlow - iPod Media & Video Suite
 cd /d "%~dp0"
 
 if not exist "PodFlow.exe" (

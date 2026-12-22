@@ -681,7 +681,7 @@ namespace PodFlow.Storage
             string itunesDbPath = Path.Combine(itunesDir, "iTunesDB");
             string origBackupPath = Path.Combine(itunesDir, "iTunesDB.podflow_orig");
 
-            // Immutable original backup — NEVER overwritten once created!
+            // Immutable original backup - NEVER overwritten once created!
             if (File.Exists(itunesDbPath))
             {
                 if (!File.Exists(origBackupPath))

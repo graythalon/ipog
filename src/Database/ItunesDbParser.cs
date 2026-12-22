@@ -241,7 +241,7 @@ namespace PodFlow.Database
                     if (mt208 != 0) mediaType = mt208;
                 }
 
-                // Exact libgpod offset for mhii_link is 0x160 (352) — required for Classic 6G/6.5G/7G artwork!
+                // Exact libgpod offset for mhii_link is 0x160 (352) - required for Classic 6G/6.5G/7G artwork!
                 if (mhitHeaderLen >= 356 && curTrackPos + 356 <= r.BaseStream.Length)
                 {
                     r.BaseStream.Seek(curTrackPos + 352, SeekOrigin.Begin); // 0x160

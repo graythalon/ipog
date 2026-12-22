@@ -16,7 +16,7 @@ The iPod Classic / Nano Hash58 `iTunesDB` signing implementation in `src/Databas
 > THIS SOFTWARE IS PROVIDED BY THE AUTHOR ``AS IS'' AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ## 2. FFmpeg (Optional External Binary in Portable Release)
-Portable Windows releases bundle an unmodified `ffmpeg.exe` binary invoked as an external command-line process (`Process.Start`) for video/audio transcoding. FFmpeg is a trademark of Fabrice Bellard and is licensed under the LGPL/GPL — see https://ffmpeg.org/legal.html for license terms and full source code.
+Portable Windows releases bundle an unmodified `ffmpeg.exe` binary invoked as an external command-line process (`Process.Start`) for video/audio transcoding. FFmpeg is a trademark of Fabrice Bellard and is licensed under the LGPL/GPL - see https://ffmpeg.org/legal.html for license terms and full source code.
 
 ## 3. Trademarks
 Apple, iPod, iPod Classic, iPod Nano, and iTunes are trademarks of Apple Inc. PodFlow is an independent open-source project and is not affiliated with, endorsed by, or supported by Apple Inc.

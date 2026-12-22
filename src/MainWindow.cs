@@ -432,7 +432,7 @@ namespace PodFlow
             themeBtn.Click += (s, e) => _tm.SetTheme(_tm.IsLightTheme ? "dark" : "light");
             right.Children.Add(themeBtn);
 
-            right.Children.Add(CreateCaptionBtn("—", (s, e) => WindowState = WindowState.Minimized, false));
+            right.Children.Add(CreateCaptionBtn("-", (s, e) => WindowState = WindowState.Minimized, false));
             right.Children.Add(CreateCaptionBtn("▢", (s, e) => WindowState = (WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized), false));
             right.Children.Add(CreateCaptionBtn("✕", (s, e) => Close(), true));
             DockPanel.SetDock(right, Dock.Right);
@@ -1770,7 +1770,7 @@ namespace PodFlow
             else if (_currentIpod.RequiresHash58)
             {
                 _repairStatusDot.Fill = _tm.WarningBrush;
-                _repairStatusLabel.Text = "FireWire GUID not detected — enter 16-char USB serial below";
+                _repairStatusLabel.Text = "FireWire GUID not detected - enter 16-char USB serial below";
             }
             else
             {
@@ -3203,7 +3203,7 @@ namespace PodFlow
 
                 if (grp.Candidates.Count == 0)
                 {
-                    ShowToast("No online match — try Search or PC file");
+                    ShowToast("No online match - try Search or PC file");
                     return;
                 }
 
@@ -3244,7 +3244,7 @@ namespace PodFlow
 
             if (targets.Count == 0)
             {
-                ShowToast("All albums have art — click any cover to replace");
+                ShowToast("All albums have art - click any cover to replace");
                 return;
             }
 
@@ -3315,9 +3315,9 @@ namespace PodFlow
                 SetJobState(false);
                 UpdateArtworkBadgeAndApplyButton();
                 if (matched > 0)
-                    ShowToast(string.Format("Found {0} cover(s) — review & click Apply", matched));
+                    ShowToast(string.Format("Found {0} cover(s) - review & click Apply", matched));
                 else
-                    ShowToast("No online matches found — click any album to search manually");
+                    ShowToast("No online matches found - click any album to search manually");
             }
         }
 
@@ -3366,7 +3366,7 @@ namespace PodFlow
         {
             if (grp == null) return;
             string q = OnlineArtworkFetcher.BuildSearchQuery(grp.ArtistName, grp.AlbumTitle, grp.SampleSongTitle);
-            OpenCoverPicker(grp, null, string.Format("{0} — {1}", grp.AlbumTitle, grp.ArtistName), q);
+            OpenCoverPicker(grp, null, string.Format("{0} - {1}", grp.AlbumTitle, grp.ArtistName), q);
         }
 
         private void OpenCoverPicker(AlbumArtGroup grp, TrackItem track, string subtitle, string initialQuery)
@@ -3388,7 +3388,7 @@ namespace PodFlow
             }
             else
             {
-                _coverPickerStatusText.Text = "Type an artist, album, or song name to search — or pick a file from PC.";
+                _coverPickerStatusText.Text = "Type an artist, album, or song name to search - or pick a file from PC.";
             }
         }
 
@@ -3419,7 +3419,7 @@ namespace PodFlow
 
             if (results == null || results.Count == 0)
             {
-                _coverPickerStatusText.Text = "No results — try shorter keywords or click From PC.";
+                _coverPickerStatusText.Text = "No results - try shorter keywords or click From PC.";
                 return;
             }
 
@@ -3433,7 +3433,7 @@ namespace PodFlow
         private void DisplayCoverPickerCandidates(List<ArtworkSearchCandidate> results)
         {
             _coverPickerResultsWrap.Children.Clear();
-            _coverPickerStatusText.Text = string.Format("{0} result(s) — click any cover to select", results.Count);
+            _coverPickerStatusText.Text = string.Format("{0} result(s) - click any cover to select", results.Count);
 
             CancellationToken ct = _coverPickerCts != null ? _coverPickerCts.Token : CancellationToken.None;
             foreach (ArtworkSearchCandidate c in results)
@@ -3488,7 +3488,7 @@ namespace PodFlow
                     }
                     else
                     {
-                        _coverPickerStatusText.Text = "Download failed — pick another cover or From PC.";
+                        _coverPickerStatusText.Text = "Download failed - pick another cover or From PC.";
                     }
                 };
                 _coverPickerResultsWrap.Children.Add(tile);
@@ -3521,14 +3521,14 @@ namespace PodFlow
                 _coverPickerTargetGroup.IsApproved = true;
                 RefreshSingleArtworkCard(_coverPickerTargetGroup);
                 UpdateArtworkBadgeAndApplyButton();
-                ShowToast("Cover ready — click Apply to save to iPod");
+                ShowToast("Cover ready - click Apply to save to iPod");
             }
             else if (_coverPickerTargetTrack != null)
             {
                 _editPendingArtBytes = coverBytes;
                 _editArtCleared = false;
                 UpdateEditArtPreview(coverBytes);
-                ShowToast("Cover selected — click Save");
+                ShowToast("Cover selected - click Save");
             }
             CloseCoverPickerModal();
         }

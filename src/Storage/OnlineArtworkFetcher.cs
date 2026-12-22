@@ -28,7 +28,7 @@ namespace PodFlow.Storage
             get
             {
                 if (!string.IsNullOrWhiteSpace(AlbumName) && !string.IsNullOrWhiteSpace(ArtistName))
-                    return string.Format("{0} — {1}", AlbumName, ArtistName);
+                    return string.Format("{0} - {1}", AlbumName, ArtistName);
                 return AlbumName ?? TrackName ?? Source ?? "";
             }
         }
