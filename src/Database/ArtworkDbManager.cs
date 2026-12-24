@@ -918,7 +918,8 @@ namespace PodFlow.Database
                 FileIndex = idx;
                 string finalPath = Path.Combine(ArtworkDir, string.Format("F{0}_{1}.ithmb", Spec.FormatId, FileIndex));
                 string tmpPath = finalPath + ".podflow_tmp";
-                Stream = new FileStream(tmpPath, FileMode.Create, FileAccess.Write, FileShare.None, 65536, FileOptions.WriteThrough);
+                // Use normal large sequential buffer + single Flush(true) on close (avoid WriteThrough SCSI FUA stalls on iPod HDDs!)
+                Stream = new FileStream(tmpPath, FileMode.Create, FileAccess.Write, FileShare.None, 262144);
                 CreatedTempPaths.Add(tmpPath);
                 TargetFinalPaths.Add(finalPath);
                 CurOffset = 0;
@@ -1165,9 +1166,9 @@ namespace PodFlow.Database
             // 3. Assemble mhfd -> mhsd(1: mhli), mhsd(2: mhla), mhsd(3: mhlf)
             byte[] artDbBytes = AssembleArtworkDbBytes(mhiiBuffers, formats, nextId);
 
-            // Durable write of ArtworkDB.tmp -> physical flush BEFORE committing .ithmb & ArtworkDB!
+            // Durable write of ArtworkDB.tmp with single Flush(true) BEFORE committing .ithmb & ArtworkDB
             string tmpPath = artDbPath + ".podflow_tmp";
-            using (FileStream fs = new FileStream(tmpPath, FileMode.Create, FileAccess.Write, FileShare.None, 65536, FileOptions.WriteThrough))
+            using (FileStream fs = new FileStream(tmpPath, FileMode.Create, FileAccess.Write, FileShare.None, 262144))
             {
                 fs.Write(artDbBytes, 0, artDbBytes.Length);
                 fs.Flush(true);

@@ -24,6 +24,7 @@ namespace PodFlow.UI
         public const string GeomTools = "M22.7,19L13.6,9.9C14.5,7.6 14,4.9 12.1,3C10.1,1 7.1,0.6 4.7,1.7L9,6L6,9L1.6,4.7C0.4,7.1 0.9,10.1 2.9,12.1C4.8,14 7.5,14.5 9.8,13.6L18.9,22.7C19.3,23.1 19.9,23.1 20.3,22.7L22.6,20.4C23.1,20 23.1,19.3 22.7,19Z";
         public const string GeomPlay = "M8,5.14V19.14L19,12.14L8,5.14Z";
         public const string GeomPause = "M14,19H18V5H14M6,19H10V5H6V19Z";
+        public const string GeomStop = "M6,6H18V18H6V6Z";
         public const string GeomPrev = "M6,18V6H8V18H6M9.5,12L18,6V18L9.5,12Z";
         public const string GeomNext = "M16,18H18V6H16M6,18L14.5,12L6,6V18Z";
         public const string GeomPlus = "M19,13H13V19H11V13H5V11H11V5H13V11H19V13Z";

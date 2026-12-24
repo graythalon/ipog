@@ -26,13 +26,40 @@ namespace PodFlow.Converter
 
         public static string FindFfmpeg(string baseDir)
         {
-            string toolsPath = Path.Combine(baseDir, "tools", "ffmpeg.exe");
-            if (File.Exists(toolsPath)) return toolsPath;
+            if (!string.IsNullOrEmpty(baseDir))
+            {
+                string toolsPath = Path.Combine(baseDir, "tools", "ffmpeg.exe");
+                if (File.Exists(toolsPath)) return toolsPath;
 
-            string localPath = Path.Combine(baseDir, "ffmpeg.exe");
-            if (File.Exists(localPath)) return localPath;
+                string localPath = Path.Combine(baseDir, "ffmpeg.exe");
+                if (File.Exists(localPath)) return localPath;
 
-            return "ffmpeg.exe";
+                try
+                {
+                    DirectoryInfo parent = Directory.GetParent(baseDir.TrimEnd('\\', '/'));
+                    if (parent != null)
+                    {
+                        string parentTools = Path.Combine(parent.FullName, "tools", "ffmpeg.exe");
+                        if (File.Exists(parentTools)) return parentTools;
+                    }
+                }
+                catch { }
+            }
+
+            // Search system PATH so we know upfront whether ffmpeg is actually installed
+            string envPath = Environment.GetEnvironmentVariable("PATH") ?? "";
+            foreach (string dir in envPath.Split(';'))
+            {
+                if (string.IsNullOrWhiteSpace(dir)) continue;
+                try
+                {
+                    string cand = Path.Combine(dir.Trim(), "ffmpeg.exe");
+                    if (File.Exists(cand)) return cand;
+                }
+                catch { }
+            }
+
+            return null;
         }
 
         public static bool NeedsAudioConversionForIpod(string filePath)
@@ -55,6 +82,11 @@ namespace PodFlow.Converter
         {
             _isCancelled = false;
             LastError = null;
+            if (string.IsNullOrEmpty(ffmpegPath) || !File.Exists(ffmpegPath))
+            {
+                LastError = "FFmpeg not found. Place ffmpeg.exe in the tools\\ folder or use the Portable release ZIP.";
+                return false;
+            }
             string outDir = Path.GetDirectoryName(outputFile);
             if (!string.IsNullOrEmpty(outDir) && !Directory.Exists(outDir)) Directory.CreateDirectory(outDir);
 
@@ -66,11 +98,17 @@ namespace PodFlow.Converter
 
         /// <summary>
         /// Converts any video into 100% hardware-compliant iPod Classic H.264 Baseline L3.0 / MPEG-4 format.
+        /// Uses FFmpeg's native '-f ipod' muxer so the official Apple M4V brand and iPod uuid atom are written!
         /// </summary>
         public async Task<bool> ConvertAsync(string ffmpegPath, string inputFile, string outputFile, TranscodePreset preset)
         {
             _isCancelled = false;
             LastError = null;
+            if (string.IsNullOrEmpty(ffmpegPath) || !File.Exists(ffmpegPath))
+            {
+                LastError = "FFmpeg not found. Place ffmpeg.exe in the tools\\ folder or use the Portable release ZIP.";
+                return false;
+            }
             string outDir = Path.GetDirectoryName(outputFile);
             if (!string.IsNullOrEmpty(outDir) && !Directory.Exists(outDir)) Directory.CreateDirectory(outDir);
 
@@ -82,7 +120,7 @@ namespace PodFlow.Converter
             string bufSize = (preset != null && !string.IsNullOrEmpty(preset.BufSize)) ? preset.BufSize : "2000k";
             string aBitrate = (preset != null && !string.IsNullOrEmpty(preset.AudioBitrate)) ? preset.AudioBitrate : "160k";
 
-            // Aspect-preserving even-dimension scale without black-bar waste (guaranteed compatible with yuv420p & iPod Classic)
+            // Aspect-preserving even-dimension scale (guaranteed compatible with yuv420p & iPod Classic)
             string scaleFilter = string.Format("scale='min({0},iw)':'min({1},ih)':force_original_aspect_ratio=decrease,scale=trunc(iw/2)*2:trunc(ih/2)*2,setsar=1", w, h);
 
             string args;
@@ -91,17 +129,18 @@ namespace PodFlow.Converter
                 string profile = (preset != null && !string.IsNullOrEmpty(preset.VideoProfile)) ? preset.VideoProfile : "baseline";
                 string level = (preset != null && !string.IsNullOrEmpty(preset.VideoLevel)) ? preset.VideoLevel : "3.0";
 
-                // Exact iPod Classic 5G/5.5G/6G/6.5G/7G constraints: Baseline L3.0, CABAC off, 0 B-frames, 1 ref, no weightp, no 8x8dct, AAC-LC <= 160kbps 44.1kHz stereo
+                // Exact iPod Classic 5G/5.5G/6G/6.5G/7G constraints:
+                // -f ipod writes official M4V brand + Apple 640x480 uuid atom, CFR framerate, Baseline L3.0, 0 B-frames, 1 ref, AAC-LC <= 160k 44.1kHz stereo
                 args = string.Format(
                     "-hide_banner -i \"{0}\" -map 0:v:0 -map 0:a:0? -sn -c:v libx264 -profile:v {1} -level {2} -pix_fmt yuv420p " +
-                    "-x264-params \"cabac=0:ref=1:bframes=0:weightp=0:8x8dct=0\" -b:v {3} -maxrate {4} -bufsize {5} -r {6} " +
-                    "-vf \"{7}\" -c:a aac -profile:a aac_low -b:a {8} -ar 44100 -ac 2 -brand \"M4V \" -movflags +faststart -y \"{9}\"",
+                    "-x264-params \"cabac=0:ref=1:bframes=0:weightp=0:8x8dct=0\" -b:v {3} -maxrate {4} -bufsize {5} -vsync cfr -r {6} " +
+                    "-vf \"{7}\" -c:a aac -profile:a aac_low -b:a {8} -ar 44100 -ac 2 -f ipod -movflags +faststart -y \"{9}\"",
                     inputFile, profile, level, vBitrate, maxRate, bufSize, fps, scaleFilter, aBitrate, outputFile);
             }
             else
             {
                 args = string.Format(
-                    "-hide_banner -i \"{0}\" -map 0:v:0 -map 0:a:0? -sn -c:v mpeg4 -vtag mp4v -b:v {1} -maxrate {2} -bufsize {3} -r {4} " +
+                    "-hide_banner -i \"{0}\" -map 0:v:0 -map 0:a:0? -sn -c:v mpeg4 -vtag mp4v -b:v {1} -maxrate {2} -bufsize {3} -vsync cfr -r {4} " +
                     "-vf \"{5}\" -c:a aac -profile:a aac_low -b:a {6} -ar 44100 -ac 2 -movflags +faststart -y \"{7}\"",
                     inputFile, vBitrate, maxRate, bufSize, fps, scaleFilter, aBitrate, outputFile);
             }

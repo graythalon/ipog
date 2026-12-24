@@ -35,7 +35,7 @@
 
 1. Go to the [**Latest Release**](https://github.com/graythalon/ipog/releases/latest) page.
 2. Download one of the two packages:
-   - **`PodFlow-v1.0.0-Windows-Portable.zip` (Recommended)** - Includes `PodFlow.exe` + bundled `tools\ffmpeg.exe` for instant video & FLAC/OGG audio conversion. Extract the ZIP and double-click `PodFlow.exe`.
+   - **`PodFlow-v1.0.1-Windows-Portable.zip` (Recommended)** - Includes `PodFlow.exe` + bundled `tools\ffmpeg.exe` for instant video & FLAC/OGG audio conversion. Extract the ZIP and double-click `PodFlow.exe`.
    - **`PodFlow.exe` (Standalone, ~550 KB)** - Lightweight standalone binary if you only manage MP3/M4A music & album art (or already have `ffmpeg` in your Windows `PATH`).
 3. Plug in your iPod via USB - PodFlow detects it automatically.
 

@@ -159,6 +159,8 @@ namespace PodFlow
         // Persistent Media Player (always active across tabs)
         private Border _videoStageDrawer;
         private TextBlock _videoStageTitle;
+        private Path _videoStagePlayIcon;
+        private Border _videoPausedBadge;
         private MediaElement _mediaPlayer;
         private DispatcherTimer _playerTimer;
         private TrackItem _currentPlayingTrack = null;
@@ -217,6 +219,7 @@ namespace PodFlow
             PreviewDragOver += OnWindowDragOver;
             PreviewDragLeave += (s, e) => { if (_dropOverlay != null) _dropOverlay.Visibility = Visibility.Collapsed; };
             Drop += OnWindowDrop;
+            PreviewKeyDown += OnWindowPreviewKeyDown;
 
             BuildUI(appIcon);
 
@@ -764,12 +767,13 @@ namespace PodFlow
             };
             _videoStageDrawer.SetBinding(Border.BorderBrushProperty, new Binding("BorderBrush") { Source = _tm });
 
-            Grid stageGrid = new Grid();
+            Grid stageGrid = new Grid { Background = Brushes.Black };
             _mediaPlayer = new MediaElement
             {
                 LoadedBehavior = MediaState.Manual,
                 UnloadedBehavior = MediaState.Manual,
-                Stretch = Stretch.Uniform
+                Stretch = Stretch.Uniform,
+                Cursor = Cursors.Hand
             };
             _mediaPlayer.MediaOpened += (s, e) =>
             {
@@ -780,25 +784,62 @@ namespace PodFlow
                     _playerTimeTotal.Text = FormatTime(ts);
                 }
             };
-            _mediaPlayer.MediaEnded += (s, e) => PlayNext();
+            _mediaPlayer.MediaFailed += (s, e) =>
+            {
+                string msg = (e != null && e.ErrorException != null) ? e.ErrorException.Message : "Unsupported media format";
+                StopPlayback();
+                ShowToast("Playback failed: " + msg);
+            };
+            _mediaPlayer.MediaEnded += (s, e) => StopPlayback();
+            _mediaPlayer.MouseLeftButtonDown += (s, e) => TogglePlay();
             stageGrid.Children.Add(_mediaPlayer);
+
+            // Centered Paused indicator (click anywhere on video to resume)
+            _videoPausedBadge = new Border
+            {
+                Background = new SolidColorBrush(Color.FromArgb(180, 12, 16, 24)),
+                CornerRadius = new CornerRadius(24),
+                Width = 48,
+                Height = 48,
+                HorizontalAlignment = HorizontalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Center,
+                Cursor = Cursors.Hand,
+                Visibility = Visibility.Collapsed,
+                Child = ModernControls.CreateVectorIcon(ModernControls.GeomPlay, 20, Brushes.White)
+            };
+            _videoPausedBadge.MouseLeftButtonDown += (s, e) => TogglePlay();
+            stageGrid.Children.Add(_videoPausedBadge);
 
             DockPanel stageHeader = new DockPanel { VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(10) };
             Border titlePill = new Border
             {
-                Background = new SolidColorBrush(Color.FromArgb(170, 12, 16, 24)),
+                Background = new SolidColorBrush(Color.FromArgb(185, 12, 16, 24)),
                 CornerRadius = new CornerRadius(6),
-                Padding = new Thickness(10, 4, 10, 4)
+                Padding = new Thickness(10, 4, 10, 4),
+                HorizontalAlignment = HorizontalAlignment.Left,
+                VerticalAlignment = VerticalAlignment.Center
             };
             _videoStageTitle = new TextBlock { Text = "", Foreground = Brushes.White, FontSize = 11, FontWeight = FontWeights.SemiBold };
             titlePill.Child = _videoStageTitle;
             DockPanel.SetDock(titlePill, Dock.Left);
 
-            Button hideVidBtn = ModernControls.CreateIconButton(ModernControls.GeomClose, "Close Video", (s, e) => CollapseVideoDrawer(), false, false, 26);
-            hideVidBtn.Background = new SolidColorBrush(Color.FromArgb(170, 12, 16, 24));
-            DockPanel.SetDock(hideVidBtn, Dock.Right);
+            // Video overlay playback controls: Play/Pause · Stop · Close (Close stops playback & frees file handle!)
+            StackPanel stageCtrls = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
 
-            stageHeader.Children.Add(hideVidBtn);
+            _videoStagePlayIcon = ModernControls.CreateVectorIcon(ModernControls.GeomPause, 12, Brushes.White);
+            Button stagePlayBtn = CreateOverlayControlBtn(_videoStagePlayIcon, "Play / Pause (Space)", (s, e) => TogglePlay());
+            stagePlayBtn.Margin = new Thickness(0, 0, 6, 0);
+            stageCtrls.Children.Add(stagePlayBtn);
+
+            Button stageStopBtn = CreateOverlayControlBtn(ModernControls.CreateVectorIcon(ModernControls.GeomStop, 11, Brushes.White), "Stop Video", (s, e) => StopPlayback());
+            stageStopBtn.Margin = new Thickness(0, 0, 6, 0);
+            stageCtrls.Children.Add(stageStopBtn);
+
+            Button hideVidBtn = CreateOverlayControlBtn(ModernControls.CreateVectorIcon(ModernControls.GeomClose, 12, Brushes.White), "Stop & Close Video (Esc)", (s, e) => StopPlayback());
+            stageCtrls.Children.Add(hideVidBtn);
+
+            DockPanel.SetDock(stageCtrls, Dock.Right);
+            stageHeader.Children.Add(stageCtrls);
             stageHeader.Children.Add(titlePill);
             stageGrid.Children.Add(stageHeader);
 
@@ -825,6 +866,36 @@ namespace PodFlow
 
             SwitchView("music");
             return wrapper;
+        }
+
+        private Button CreateOverlayControlBtn(UIElement icon, string tooltip, RoutedEventHandler onClick)
+        {
+            SolidColorBrush normalBg = new SolidColorBrush(Color.FromArgb(190, 15, 23, 42));
+            SolidColorBrush hoverBg = new SolidColorBrush(Color.FromArgb(235, 30, 41, 59));
+            Button btn = new Button
+            {
+                Content = icon,
+                Width = 28,
+                Height = 28,
+                Background = normalBg,
+                BorderThickness = new Thickness(0),
+                Cursor = Cursors.Hand,
+                ToolTip = tooltip
+            };
+            ControlTemplate tpl = new ControlTemplate(typeof(Button));
+            FrameworkElementFactory bd = new FrameworkElementFactory(typeof(Border));
+            bd.SetValue(Border.CornerRadiusProperty, new CornerRadius(7));
+            bd.SetBinding(Border.BackgroundProperty, new Binding("Background") { RelativeSource = new RelativeSource(RelativeSourceMode.TemplatedParent) });
+            FrameworkElementFactory cp = new FrameworkElementFactory(typeof(ContentPresenter));
+            cp.SetValue(ContentPresenter.HorizontalAlignmentProperty, HorizontalAlignment.Center);
+            cp.SetValue(ContentPresenter.VerticalAlignmentProperty, VerticalAlignment.Center);
+            bd.AppendChild(cp);
+            tpl.VisualTree = bd;
+            btn.Template = tpl;
+            btn.MouseEnter += (s, e) => btn.Background = hoverBg;
+            btn.MouseLeave += (s, e) => btn.Background = normalBg;
+            btn.Click += onClick;
+            return btn;
         }
 
         private void ExpandVideoDrawer(string title)
@@ -1944,10 +2015,14 @@ namespace PodFlow
             playBtn.Template = playTpl;
             playBtn.Click += (s, e) => TogglePlay();
 
+            Button stopBtn = ModernControls.CreateIconButton(ModernControls.GeomStop, "Stop", (s, e) => StopPlayback(), false, false, 28);
+            stopBtn.Margin = new Thickness(0, 0, 4, 0);
+
             Button nextBtn = ModernControls.CreateIconButton(ModernControls.GeomNext, "Next", (s, e) => PlayNext(), false, false, 28);
 
             btnRow.Children.Add(prevBtn);
             btnRow.Children.Add(playBtn);
+            btnRow.Children.Add(stopBtn);
             btnRow.Children.Add(nextBtn);
             center.Children.Add(btnRow);
 
@@ -2262,6 +2337,7 @@ namespace PodFlow
             if (MessageBox.Show(string.Format("Delete \"{0}\" from iPod?", t.DisplayTitle), "PodFlow", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
                 return;
 
+            StopPlayback();
             SetJobState(true, "Deleting...", t.DisplayTitle, 50);
             SaveResult res = await Task.Run(() => IpodFileManager.DeleteTrack(_currentIpod, t));
             SetJobState(false);
@@ -2364,9 +2440,11 @@ namespace PodFlow
             else if (_editPendingArtBytes != null && _editPendingArtBytes.Length >= 64)
             {
                 _editingTrack.SetArtworkBytes(_editPendingArtBytes);
+                _editingTrack.ArtworkNeedsSync = true;
             }
 
             _editModalOverlay.Visibility = Visibility.Collapsed;
+            StopPlayback();
 
             SetJobState(true, "Saving...", _editingTrack.Title, 60);
             SaveResult res = await Task.Run(() => IpodFileManager.UpdateTrackMetadata(_currentIpod, _editingTrack));
@@ -2471,6 +2549,9 @@ namespace PodFlow
                 return;
             }
 
+            // Release any open media file handle on the iPod drive before syncing
+            StopPlayback();
+
             _jobCts = new CancellationTokenSource();
             CancellationToken ct = _jobCts.Token;
             string ffmpegPath = VideoConverter.FindFfmpeg(_appRootDir);
@@ -2482,6 +2563,8 @@ namespace PodFlow
                 : TranscodePreset.GetPresets()[0];
 
             List<TrackItem> addedTracks = new List<TrackItem>();
+            List<string> failedErrors = new List<string>();
+            bool addedAnyVideo = false;
             int total = filePaths.Length;
 
             try
@@ -2500,7 +2583,13 @@ namespace PodFlow
 
                     if (VideoConverter.IsVideoFile(f))
                     {
-                        SetJobState(true, string.Format("Converting {0}/{1}: {2}", i + 1, total, name), "H.264 Baseline L3.0", 2);
+                        if (string.IsNullOrEmpty(ffmpegPath))
+                        {
+                            failedErrors.Add(name + ": FFmpeg not found (place ffmpeg.exe in tools\\ or use Portable release ZIP).");
+                            continue;
+                        }
+
+                        SetJobState(true, string.Format("Converting {0}/{1}: {2}", i + 1, total, name), "iPod H.264 Baseline L3.0", 2);
                         string outVid = System.IO.Path.Combine(tempDir, string.Format("ipod_{0}.m4v", Guid.NewGuid().ToString("N").Substring(0, 8)));
 
                         _activeConverter = new VideoConverter();
@@ -2511,52 +2600,101 @@ namespace PodFlow
                         };
 
                         bool ok = await _activeConverter.ConvertAsync(ffmpegPath, f, outVid, preset);
+                        string convErr = _activeConverter.LastError;
                         _activeConverter = null;
-                        if (!ok || ct.IsCancellationRequested) continue;
+                        if (ct.IsCancellationRequested) break;
+                        if (!ok)
+                        {
+                            failedErrors.Add(string.Format("{0}: {1}", name, convErr ?? "Conversion failed"));
+                            continue;
+                        }
 
                         sourceToCopy = outVid;
                         customTitle = System.IO.Path.GetFileNameWithoutExtension(f);
                         customCategory = "movie";
                         deleteTempAfter = true;
+                        addedAnyVideo = true;
                     }
                     else if (VideoConverter.NeedsAudioConversionForIpod(f))
                     {
+                        if (string.IsNullOrEmpty(ffmpegPath))
+                        {
+                            failedErrors.Add(name + ": FFmpeg not found (needed to convert FLAC/OGG/WMA).");
+                            continue;
+                        }
+
                         SetJobState(true, string.Format("Converting audio {0}/{1}: {2}", i + 1, total, name), "AAC 256kbps", 15);
                         string outAud = System.IO.Path.Combine(tempDir, string.Format("ipod_{0}.m4a", Guid.NewGuid().ToString("N").Substring(0, 8)));
 
                         _activeConverter = new VideoConverter();
                         bool ok = await _activeConverter.ConvertAudioToM4aAsync(ffmpegPath, f, outAud);
+                        string convErr = _activeConverter.LastError;
                         _activeConverter = null;
-                        if (!ok || ct.IsCancellationRequested) continue;
+                        if (ct.IsCancellationRequested) break;
+                        if (!ok)
+                        {
+                            failedErrors.Add(string.Format("{0}: {1}", name, convErr ?? "Audio conversion failed"));
+                            continue;
+                        }
 
                         sourceToCopy = outAud;
                         customTitle = System.IO.Path.GetFileNameWithoutExtension(f);
                         deleteTempAfter = true;
                     }
-                    else
-                    {
-                        double pct = ((double)(i + 1) / total) * 90.0;
-                        SetJobState(true, string.Format("Copying {0}/{1}: {2}", i + 1, total, name), "", pct);
-                    }
 
-                    TrackItem copied = await Task.Run(() =>
+                    int copyIdx = i;
+                    SetJobState(true, string.Format("Copying {0}/{1}: {2}", i + 1, total, name), "Writing to iPod...", 5);
+                    try
                     {
-                        TrackItem trk = IpodFileManager.CopyFileToIpodOnly(_currentIpod, sourceToCopy, ffmpegPath, customTitle, null, null, customCategory);
+                        TrackItem copied = await Task.Run(() =>
+                        {
+                            TrackItem trk = IpodFileManager.CopyFileToIpodOnly(
+                                _currentIpod,
+                                sourceToCopy,
+                                ffmpegPath,
+                                customTitle,
+                                null,
+                                null,
+                                customCategory,
+                                (doneBytes, totalBytes) =>
+                                {
+                                    double pct = totalBytes > 0 ? Math.Min(95.0, (doneBytes * 100.0) / totalBytes) : 50.0;
+                                    string detail = string.Format("{0:0.1} / {1:0.1} MB", doneBytes / (1024.0 * 1024.0), totalBytes / (1024.0 * 1024.0));
+                                    SetJobState(true, string.Format("Copying {0}/{1}: {2}", copyIdx + 1, total, name), detail, pct);
+                                },
+                                ct);
+                            if (deleteTempAfter) try { File.Delete(sourceToCopy); } catch { }
+                            return trk;
+                        });
+                        if (copied != null) addedTracks.Add(copied);
+                    }
+                    catch (OperationCanceledException)
+                    {
                         if (deleteTempAfter) try { File.Delete(sourceToCopy); } catch { }
-                        return trk;
-                    });
-                    if (copied != null) addedTracks.Add(copied);
+                        break;
+                    }
+                    catch (Exception copyEx)
+                    {
+                        if (deleteTempAfter) try { File.Delete(sourceToCopy); } catch { }
+                        failedErrors.Add(string.Format("{0}: {1}", name, copyEx.Message));
+                    }
                 }
 
                 if (addedTracks.Count > 0)
                 {
+                    bool anyNewArt = false;
+                    foreach (TrackItem at in addedTracks)
+                    {
+                        if (at.HasArtwork) { anyNewArt = true; break; }
+                    }
+
                     SetJobState(true, "Signing iTunesDB...", "Hash58", 96);
                     SaveResult res = await Task.Run(() =>
                     {
                         ParsedItunesDb meta;
-                        List<TrackItem> lib = IpodFileManager.LoadLibrary(_currentIpod.RootPath, out meta);
-                        lib.AddRange(addedTracks);
-                        return IpodFileManager.SaveLibrary(_currentIpod, lib, meta);
+                        List<TrackItem> lib = IpodFileManager.LoadLibrary(_currentIpod.RootPath, out meta, anyNewArt);
+                        IpodFileManager.MergeTracksWithoutDuplicates(lib, addedTracks);
+                        return IpodFileManager.SaveLibrary(_currentIpod, lib, meta, false, anyNewArt);
                     });
 
                     SetJobState(false);
@@ -2564,7 +2702,17 @@ namespace PodFlow
 
                     ShowToast(string.Format("Added {0} file(s) · {1}", addedTracks.Count, res.SignedWithHash58 ? "Hash58 Signed" : "Synced"));
                     await LoadLibraryAsync();
+                    if (addedAnyVideo) SwitchView("video");
                 }
+
+                if (failedErrors.Count > 0)
+                {
+                    MessageBox.Show(string.Join("\n", failedErrors.ToArray()), "PodFlow Sync", MessageBoxButton.OK, MessageBoxImage.Warning);
+                }
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show("Sync error: " + ex.Message, "PodFlow", MessageBoxButton.OK, MessageBoxImage.Error);
             }
             finally
             {
@@ -2641,25 +2789,62 @@ namespace PodFlow
 
             if (transfer && _currentIpod != null)
             {
-                SetJobState(true, "Transferring & signing...", System.IO.Path.GetFileName(outputFile), 95);
+                StopPlayback();
+                _jobCts = new CancellationTokenSource();
+                CancellationToken ct = _jobCts.Token;
+                SetJobState(true, "Copying video to iPod...", System.IO.Path.GetFileName(outputFile), 5);
                 string title = !string.IsNullOrWhiteSpace(_transcodeTitleInput.Text) ? _transcodeTitleInput.Text.Trim() : System.IO.Path.GetFileNameWithoutExtension(_selectedVideoPath);
                 string artist = !string.IsNullOrWhiteSpace(_transcodeArtistInput.Text) ? _transcodeArtistInput.Text.Trim() : "Unknown Artist";
                 string cat = (_transcodeCategoryCombo.SelectedItem ?? "Movie").ToString().ToLowerInvariant().Replace(" ", "");
 
-                SaveResult res = await Task.Run(() =>
+                try
                 {
-                    TrackItem trk = IpodFileManager.CopyFileToIpodOnly(_currentIpod, outputFile, ffmpegPath, title, artist, "Videos", cat);
-                    ParsedItunesDb meta;
-                    List<TrackItem> lib = IpodFileManager.LoadLibrary(_currentIpod.RootPath, out meta);
-                    lib.Add(trk);
-                    return IpodFileManager.SaveLibrary(_currentIpod, lib, meta);
-                });
+                    SaveResult res = await Task.Run(() =>
+                    {
+                        TrackItem trk = IpodFileManager.CopyFileToIpodOnly(
+                            _currentIpod,
+                            outputFile,
+                            ffmpegPath,
+                            title,
+                            artist,
+                            "Videos",
+                            cat,
+                            (doneBytes, totalBytes) =>
+                            {
+                                double pct = totalBytes > 0 ? Math.Min(92.0, (doneBytes * 100.0) / totalBytes) : 50.0;
+                                string detail = string.Format("{0:0.1} / {1:0.1} MB", doneBytes / (1024.0 * 1024.0), totalBytes / (1024.0 * 1024.0));
+                                SetJobState(true, "Copying video to iPod...", detail, pct);
+                            },
+                            ct);
 
-                SetJobState(false);
-                if (!HandleSaveResult(res)) return;
-                ShowToast(res.SignedWithHash58 ? "Video synced (Hash58 signed)" : "Video synced");
-                await LoadLibraryAsync();
-                SwitchView("video");
+                        SetJobState(true, "Signing iTunesDB...", "Hash58", 96);
+                        ParsedItunesDb meta;
+                        bool hasNewArt = trk.HasArtwork;
+                        List<TrackItem> lib = IpodFileManager.LoadLibrary(_currentIpod.RootPath, out meta, hasNewArt);
+                        IpodFileManager.MergeTracksWithoutDuplicates(lib, new TrackItem[] { trk });
+                        return IpodFileManager.SaveLibrary(_currentIpod, lib, meta, false, hasNewArt);
+                    });
+
+                    SetJobState(false);
+                    if (!HandleSaveResult(res)) return;
+                    ShowToast(res.SignedWithHash58 ? "Video synced (Hash58 signed)" : "Video synced");
+                    await LoadLibraryAsync();
+                    SwitchView("video");
+                }
+                catch (OperationCanceledException)
+                {
+                    SetJobState(false);
+                    ShowToast("Video transfer cancelled");
+                }
+                catch (Exception ex)
+                {
+                    SetJobState(false);
+                    MessageBox.Show("Video transfer failed: " + ex.Message, "PodFlow", MessageBoxButton.OK, MessageBoxImage.Error);
+                }
+                finally
+                {
+                    _jobCts = null;
+                }
             }
             else
             {
@@ -2686,6 +2871,7 @@ namespace PodFlow
             }
 
             _repairModalOverlay.Visibility = Visibility.Collapsed;
+            StopPlayback();
             SetJobState(true, "Scanning iPod folders & rebuilding signed iTunesDB...", _currentIpod.RootPath, 35);
 
             SaveResult res = await Task.Run(() =>
@@ -2716,7 +2902,7 @@ namespace PodFlow
                         }
                     }
                 }
-                return IpodFileManager.SaveLibrary(_currentIpod, scanned, _currentDbMeta);
+                return IpodFileManager.SaveLibrary(_currentIpod, scanned, _currentDbMeta, false, true);
             });
 
             SetJobState(false);
@@ -3341,6 +3527,7 @@ namespace PodFlow
             }
 
             int totalCount = approved.Count + needsSyncCount;
+            StopPlayback();
             SetJobState(true, "Writing ArtworkDB & signing iTunesDB...", string.Format("{0} cover(s)", totalCount), 45);
             SaveResult res = await Task.Run(() =>
             {
@@ -3353,7 +3540,7 @@ namespace PodFlow
                     }
                 }
                 foreach (TrackItem t in _library) t.ArtworkNeedsSync = false;
-                return IpodFileManager.SaveLibrary(_currentIpod, _library, _currentDbMeta);
+                return IpodFileManager.SaveLibrary(_currentIpod, _library, _currentDbMeta, false, true);
             });
             SetJobState(false);
 
@@ -3534,6 +3721,38 @@ namespace PodFlow
         }
 
         // ======================= PLAYBACK =======================
+        private void OnWindowPreviewKeyDown(object sender, KeyEventArgs e)
+        {
+            if (e.Key == Key.Escape)
+            {
+                if (_coverPickerOverlay != null && _coverPickerOverlay.Visibility == Visibility.Visible)
+                {
+                    CloseCoverPickerModal();
+                    e.Handled = true;
+                }
+                else if (_editModalOverlay != null && _editModalOverlay.Visibility == Visibility.Visible)
+                {
+                    _editModalOverlay.Visibility = Visibility.Collapsed;
+                    e.Handled = true;
+                }
+                else if (_repairModalOverlay != null && _repairModalOverlay.Visibility == Visibility.Visible)
+                {
+                    _repairModalOverlay.Visibility = Visibility.Collapsed;
+                    e.Handled = true;
+                }
+                else if (_currentPlayingTrack != null && _currentPlayingTrack.IsVideo)
+                {
+                    StopPlayback();
+                    e.Handled = true;
+                }
+            }
+            else if (e.Key == Key.Space && !(Keyboard.FocusedElement is TextBox) && _currentPlayingTrack != null)
+            {
+                TogglePlay();
+                e.Handled = true;
+            }
+        }
+
         private void PlayTrack(TrackItem track)
         {
             if (track == null || string.IsNullOrEmpty(track.AbsolutePath) || !File.Exists(track.AbsolutePath))
@@ -3544,9 +3763,15 @@ namespace PodFlow
 
             try
             {
+                _mediaPlayer.Stop();
+                _mediaPlayer.Close();
+
                 _currentPlayingTrack = track;
                 _playerTitle.Text = track.DisplayTitle;
                 _playerArtist.Text = string.Format("{0}  ·  {1}", track.Artist, track.ShortFileLabel);
+                _playerScrubber.Value = 0;
+                _playerTimeCurr.Text = "0:00";
+                _playerTimeTotal.Text = track.DurationFormatted;
                 UpdateNowPlayingArt(track.ArtworkData);
 
                 if (track.IsVideo) ExpandVideoDrawer(track.DisplayTitle);
@@ -3556,7 +3781,7 @@ namespace PodFlow
                 _mediaPlayer.Volume = _playerVolume.Value;
                 _mediaPlayer.Play();
                 _isPlaying = true;
-                _playerPlayIcon.Data = Geometry.Parse(ModernControls.GeomPause);
+                SyncPlayPauseVisuals();
                 _playerTimer.Start();
             }
             catch (Exception ex)
@@ -3570,14 +3795,36 @@ namespace PodFlow
             try
             {
                 _playerTimer.Stop();
-                if (_mediaPlayer != null) { _mediaPlayer.Stop(); _mediaPlayer.Source = null; }
+                if (_mediaPlayer != null)
+                {
+                    _mediaPlayer.Stop();
+                    _mediaPlayer.Close();
+                    _mediaPlayer.Source = null;
+                }
                 _isPlaying = false;
                 _currentPlayingTrack = null;
+                if (_playerTitle != null) _playerTitle.Text = "Not Playing";
+                if (_playerArtist != null) _playerArtist.Text = "";
+                if (_playerScrubber != null) _playerScrubber.Value = 0;
+                if (_playerTimeCurr != null) _playerTimeCurr.Text = "0:00";
+                if (_playerTimeTotal != null) _playerTimeTotal.Text = "0:00";
                 UpdateNowPlayingArt(null);
-                _playerPlayIcon.Data = Geometry.Parse(ModernControls.GeomPlay);
+                SyncPlayPauseVisuals();
                 CollapseVideoDrawer();
             }
             catch { }
+        }
+
+        private void SyncPlayPauseVisuals()
+        {
+            Geometry iconGeom = Geometry.Parse(_isPlaying ? ModernControls.GeomPause : ModernControls.GeomPlay);
+            if (_playerPlayIcon != null) _playerPlayIcon.Data = iconGeom;
+            if (_videoStagePlayIcon != null) _videoStagePlayIcon.Data = iconGeom;
+            if (_videoPausedBadge != null)
+            {
+                bool showPaused = !_isPlaying && _currentPlayingTrack != null && _currentPlayingTrack.IsVideo;
+                _videoPausedBadge.Visibility = showPaused ? Visibility.Visible : Visibility.Collapsed;
+            }
         }
 
         private void UpdateNowPlayingArt(byte[] artBytes)
@@ -3600,7 +3847,8 @@ namespace PodFlow
         {
             if (_currentPlayingTrack == null)
             {
-                if (_musicViewItems.Count > 0) PlayTrack(_musicViewItems[0]);
+                if (_activeView == "video" && _videoViewItems.Count > 0) PlayTrack(_videoViewItems[0]);
+                else if (_musicViewItems.Count > 0) PlayTrack(_musicViewItems[0]);
                 else if (_videoViewItems.Count > 0) PlayTrack(_videoViewItems[0]);
                 return;
             }
@@ -3609,14 +3857,13 @@ namespace PodFlow
             {
                 _mediaPlayer.Pause();
                 _isPlaying = false;
-                _playerPlayIcon.Data = Geometry.Parse(ModernControls.GeomPlay);
             }
             else
             {
                 _mediaPlayer.Play();
                 _isPlaying = true;
-                _playerPlayIcon.Data = Geometry.Parse(ModernControls.GeomPause);
             }
+            SyncPlayPauseVisuals();
         }
 
         private void PlayNext()

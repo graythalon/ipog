@@ -4,6 +4,7 @@ using System.Diagnostics;
 using System.Text;
 using System.Text.RegularExpressions;
 using System.Collections.Generic;
+using System.Threading;
 using PodFlow.Models;
 using PodFlow.Database;
 
@@ -658,7 +659,7 @@ namespace PodFlow.Storage
         /// Safely writes a libgpod-compliant, Hash58-signed iTunesDB with immutable original backup
         /// and timestamped rollback snapshots. Refuses to overwrite a Hash58-protected iPod without a valid FireWire GUID!
         /// </summary>
-        public static SaveResult SaveLibrary(IpodDevice device, List<TrackItem> tracks, ParsedItunesDb existingMeta = null, bool forceAllowUnsigned = false)
+        public static SaveResult SaveLibrary(IpodDevice device, List<TrackItem> tracks, ParsedItunesDb existingMeta = null, bool forceAllowUnsigned = false, bool forceRewriteArtwork = false)
         {
             if (device == null || string.IsNullOrEmpty(device.RootPath))
                 return new SaveResult { Success = false, Message = "No iPod selected." };
@@ -712,25 +713,46 @@ namespace PodFlow.Storage
 
             if (existingMeta == null) existingMeta = LoadDatabaseMeta(device.RootPath);
 
-            // CRITICAL: Populate any unloaded artwork from existing ArtworkDB/.ithmb & embedded tags,
-            // then write ArtworkDB + .ithmb FIRST so every track's MhiiLink / ArtworkCount / ArtworkSize / HasArtworkFlag
-            // is properly set before generating and Hash58-signing iTunesDB!
-            ArtworkDbManager.PopulateTrackArtwork(device.RootPath, tracks, true);
-            bool anyTrackHasArt = false;
-            foreach (TrackItem t in tracks)
+            // SMART ARTWORKDB HANDLING:
+            // Avoid rewriting tens of megabytes of .ithmb thumbnails on slow iPod HDDs when artwork hasn't changed!
+            string artDbPath = Path.Combine(device.RootPath, "iPod_Control", "Artwork", "ArtworkDB");
+            bool artDbExists = File.Exists(artDbPath);
+            bool needArtworkRewrite = forceRewriteArtwork || !artDbExists;
+
+            if (!needArtworkRewrite)
             {
-                if (t.ArtworkData != null && t.ArtworkData.Length >= 64) { anyTrackHasArt = true; break; }
+                foreach (TrackItem t in tracks)
+                {
+                    if (t.ArtworkCleared || t.ArtworkNeedsSync || (t.HasArtwork && t.MhiiLink == 0))
+                    {
+                        needArtworkRewrite = true;
+                        break;
+                    }
+                }
             }
-            if (anyTrackHasArt)
+
+            if (needArtworkRewrite)
             {
-                ArtworkDbManager.WriteArtworkDbAndIthmb(device, tracks);
+                // Populate any unloaded artwork from existing ArtworkDB/.ithmb & embedded tags,
+                // then write ArtworkDB + .ithmb FIRST so every track's MhiiLink / ArtworkCount / ArtworkSize / HasArtworkFlag
+                // is finalized before generating and Hash58-signing iTunesDB!
+                ArtworkDbManager.PopulateTrackArtwork(device.RootPath, tracks, true);
+                bool anyTrackHasArt = false;
+                foreach (TrackItem t in tracks)
+                {
+                    if (t.ArtworkData != null && t.ArtworkData.Length >= 64) { anyTrackHasArt = true; break; }
+                }
+                if (anyTrackHasArt)
+                {
+                    ArtworkDbManager.WriteArtworkDbAndIthmb(device, tracks);
+                }
             }
 
             byte[] dbBytes = ItunesDbWriter.Generate(tracks, existingMeta.Playlists, guid, existingMeta);
 
-            // Durable atomic write via WriteThrough + Flush(true) so an abrupt USB disconnect can't corrupt iTunesDB
+            // Durable atomic write with large buffer + single Flush(true) (avoids SCSI FUA stalls on iPod HDDs!)
             string tmpPath = itunesDbPath + ".podflow_tmp";
-            using (FileStream fs = new FileStream(tmpPath, FileMode.Create, FileAccess.Write, FileShare.None, 65536, FileOptions.WriteThrough))
+            using (FileStream fs = new FileStream(tmpPath, FileMode.Create, FileAccess.Write, FileShare.None, 262144))
             {
                 fs.Write(dbBytes, 0, dbBytes.Length);
                 fs.Flush(true);
@@ -788,15 +810,74 @@ namespace PodFlow.Storage
             return true;
         }
 
+        /// <summary>
+        /// Merges newly copied tracks into the loaded library while deduplicating by AbsolutePath / IpodPath
+        /// so ScanMusicDirectory never creates duplicate video/song entries in iTunesDB.
+        /// </summary>
+        public static void MergeTracksWithoutDuplicates(List<TrackItem> library, IEnumerable<TrackItem> newlyAdded)
+        {
+            if (library == null || newlyAdded == null) return;
+            foreach (TrackItem added in newlyAdded)
+            {
+                if (added == null) continue;
+                library.RemoveAll(existing =>
+                    (!string.IsNullOrEmpty(added.AbsolutePath) && string.Equals(existing.AbsolutePath, added.AbsolutePath, StringComparison.OrdinalIgnoreCase)) ||
+                    (!string.IsNullOrEmpty(added.IpodPath) && string.Equals(existing.IpodPath, added.IpodPath, StringComparison.OrdinalIgnoreCase)));
+                library.Add(added);
+            }
+        }
+
         public static TrackItem CopyFileToIpodOnly(IpodDevice device, string sourceFilePath, string ffmpegPath = null,
-            string customTitle = null, string customArtist = null, string customAlbum = null, string customCategory = null)
+            string customTitle = null, string customArtist = null, string customAlbum = null, string customCategory = null,
+            Action<long, long> onCopyProgress = null, CancellationToken ct = default(CancellationToken))
         {
             if (!File.Exists(sourceFilePath)) throw new FileNotFoundException("File not found", sourceFilePath);
+
+            FileInfo srcInfo = new FileInfo(sourceFilePath);
+            // Verify available free space BEFORE copying large video files!
+            try
+            {
+                string driveRoot = Path.GetPathRoot(device.RootPath);
+                if (!string.IsNullOrEmpty(driveRoot))
+                {
+                    DriveInfo di = new DriveInfo(driveRoot);
+                    if (di.IsReady && di.AvailableFreeSpace < srcInfo.Length + (4L * 1024L * 1024L))
+                    {
+                        throw new IOException(string.Format("Not enough free space on iPod ({0:0.1} MB free, need {1:0.1} MB).",
+                            di.AvailableFreeSpace / (1024.0 * 1024.0), srcInfo.Length / (1024.0 * 1024.0)));
+                    }
+                }
+            }
+            catch (IOException) { throw; }
+            catch { }
+
+            string ext = Path.GetExtension(sourceFilePath);
+            bool isVid = ext.Equals(".m4v", StringComparison.OrdinalIgnoreCase) ||
+                         ext.Equals(".mp4", StringComparison.OrdinalIgnoreCase) ||
+                         ext.Equals(".mov", StringComparison.OrdinalIgnoreCase);
+
+            // Probe tags, duration & embedded cover art on the LOCAL PC file FIRST (never hammer the iPod USB HDD right after writing!)
+            string tagTitle, tagArtist, tagAlbum, tagGenre;
+            int year, trackNum, durMs, bitrate;
+            ExtractTagsAndDuration(sourceFilePath, ext, srcInfo.Length, isVid, out tagTitle, out tagArtist, out tagAlbum, out tagGenre, out year, out trackNum, out durMs, out bitrate);
+
+            int sampleRate = 44100;
+            if (!string.IsNullOrEmpty(ffmpegPath) && File.Exists(ffmpegPath))
+            {
+                int probedMs, probedBr, probedSr;
+                if (ProbeMediaDurationFfmpeg(ffmpegPath, sourceFilePath, out probedMs, out probedBr, out probedSr))
+                {
+                    if (probedMs > 0) durMs = probedMs;
+                    if (probedBr > 0) bitrate = probedBr;
+                    if (probedSr > 0) sampleRate = probedSr;
+                }
+            }
+
+            byte[] embeddedArt = ArtworkDbManager.ExtractEmbeddedCoverArt(sourceFilePath);
 
             IpodDevice.EnsureInitialized(device.RootPath, device.MusicDirsCount);
             string musicDir = Path.Combine(device.RootPath, "iPod_Control", "Music");
 
-            string ext = Path.GetExtension(sourceFilePath);
             string fFolder = GetOptimalFFolder(musicDir, device.MusicDirsCount);
             string targetFolder = Path.Combine(musicDir, fFolder);
 
@@ -808,28 +889,8 @@ namespace PodFlow.Storage
                 targetPath = Path.Combine(targetFolder, targetFileName);
             } while (File.Exists(targetPath));
 
-            File.Copy(sourceFilePath, targetPath, true);
-
-            FileInfo fi = new FileInfo(targetPath);
-            bool isVid = ext.Equals(".m4v", StringComparison.OrdinalIgnoreCase) ||
-                         ext.Equals(".mp4", StringComparison.OrdinalIgnoreCase) ||
-                         ext.Equals(".mov", StringComparison.OrdinalIgnoreCase);
-
-            string tagTitle, tagArtist, tagAlbum, tagGenre;
-            int year, trackNum, durMs, bitrate;
-            ExtractTagsAndDuration(sourceFilePath, ext, fi.Length, isVid, out tagTitle, out tagArtist, out tagAlbum, out tagGenre, out year, out trackNum, out durMs, out bitrate);
-
-            int sampleRate = 44100;
-            if (!string.IsNullOrEmpty(ffmpegPath))
-            {
-                int probedMs, probedBr, probedSr;
-                if (ProbeMediaDurationFfmpeg(ffmpegPath, targetPath, out probedMs, out probedBr, out probedSr))
-                {
-                    if (probedMs > 0) durMs = probedMs;
-                    if (probedBr > 0) bitrate = probedBr;
-                    if (probedSr > 0) sampleRate = probedSr;
-                }
-            }
+            // Gentle sequential 256KB chunked copy with single Flush(true) at end so slow iPod 1.8" HDDs never hit USB timeouts!
+            CopyFileChunkedToIpod(sourceFilePath, targetPath, srcInfo.Length, onCopyProgress, ct);
 
             string finalTitle = !string.IsNullOrWhiteSpace(customTitle) ? customTitle
                 : (!string.IsNullOrWhiteSpace(tagTitle) ? tagTitle : Path.GetFileNameWithoutExtension(sourceFilePath));
@@ -840,7 +901,15 @@ namespace PodFlow.Storage
             string finalGenre = !string.IsNullOrWhiteSpace(tagGenre) ? tagGenre : (isVid ? "Video" : "Music");
 
             string relPath = string.Format("iPod_Control\\Music\\{0}\\{1}", fFolder, targetFileName);
-            byte[] embeddedArt = ArtworkDbManager.ExtractEmbeddedCoverArt(targetPath);
+
+            uint mediaType = 1u;
+            string finalCat = !string.IsNullOrEmpty(customCategory) ? customCategory : (isVid ? "movie" : "music");
+            if (isVid)
+            {
+                if (finalCat == "tvshow") mediaType = 0x40u;
+                else if (finalCat == "musicvideo") mediaType = 0x20u;
+                else mediaType = 0x02u;
+            }
 
             TrackItem newTrack = new TrackItem
             {
@@ -851,8 +920,8 @@ namespace PodFlow.Storage
                 Year = year > 1900 ? year : DateTime.Now.Year,
                 TrackNumber = trackNum > 0 ? trackNum : 1,
                 TotalTracks = 1,
-                Size = fi.Length,
-                LengthMs = durMs > 0 ? durMs : EstimateDurationMs(fi.Length, isVid),
+                Size = srcInfo.Length,
+                LengthMs = durMs > 0 ? durMs : EstimateDurationMs(srcInfo.Length, isVid),
                 Bitrate = bitrate > 0 ? bitrate : (isVid ? 1500 : 192),
                 SampleRate = sampleRate,
                 FileType = ext.TrimStart('.').ToUpperInvariant(),
@@ -861,20 +930,60 @@ namespace PodFlow.Storage
                 ExistsOnDisk = true,
                 InDatabase = true,
                 IsVideo = isVid,
-                MediaType = isVid ? 2u : 1u,
-                Category = !string.IsNullOrEmpty(customCategory) ? customCategory : (isVid ? "movie" : "music")
+                MediaType = mediaType,
+                Category = finalCat
             };
             if (embeddedArt != null && embeddedArt.Length >= 64)
             {
                 newTrack.SetArtworkBytes(embeddedArt);
+                newTrack.ArtworkNeedsSync = true;
             }
             return newTrack;
         }
 
+        private static void CopyFileChunkedToIpod(string srcPath, string dstPath, long totalBytes, Action<long, long> onProgress, CancellationToken ct)
+        {
+            const int bufSize = 262144; // 256 KB sequential chunks
+            byte[] buffer = new byte[bufSize];
+            long copied = 0;
+            bool completed = false;
+
+            try
+            {
+                using (FileStream src = new FileStream(srcPath, FileMode.Open, FileAccess.Read, FileShare.Read, bufSize, FileOptions.SequentialScan))
+                using (FileStream dst = new FileStream(dstPath, FileMode.Create, FileAccess.Write, FileShare.None, bufSize))
+                {
+                    int read;
+                    int reportCounter = 0;
+                    while ((read = src.Read(buffer, 0, buffer.Length)) > 0)
+                    {
+                        if (ct.IsCancellationRequested) throw new OperationCanceledException("Transfer cancelled.");
+                        dst.Write(buffer, 0, read);
+                        copied += read;
+                        reportCounter++;
+                        if (onProgress != null && (reportCounter % 4 == 0 || copied >= totalBytes))
+                        {
+                            onProgress(copied, totalBytes);
+                        }
+                    }
+                    dst.Flush(true);
+                }
+                completed = true;
+            }
+            finally
+            {
+                if (!completed && File.Exists(dstPath))
+                {
+                    try { File.Delete(dstPath); } catch { }
+                }
+            }
+        }
+
         public static SaveResult UpdateTrackMetadata(IpodDevice device, TrackItem updated)
         {
+            bool artChanged = updated.ArtworkCleared || updated.ArtworkNeedsSync;
             ParsedItunesDb meta;
-            List<TrackItem> library = LoadLibrary(device.RootPath, out meta);
+            List<TrackItem> library = LoadLibrary(device.RootPath, out meta, artChanged);
             TrackItem match = library.Find(t => t.Id == updated.Id || (!string.IsNullOrEmpty(t.AbsolutePath) && string.Equals(t.AbsolutePath, updated.AbsolutePath, StringComparison.OrdinalIgnoreCase)));
             if (match != null)
             {
@@ -889,24 +998,25 @@ namespace PodFlow.Storage
                     match.SetArtworkBytes(null);
                     match.ArtworkCleared = true;
                 }
-                else if (updated.ArtworkData != null && updated.ArtworkData.Length >= 64)
+                else if (updated.ArtworkNeedsSync && updated.ArtworkData != null && updated.ArtworkData.Length >= 64)
                 {
                     match.SetArtworkBytes(updated.ArtworkData);
+                    match.ArtworkNeedsSync = true;
                 }
             }
-            return SaveLibrary(device, library, meta);
+            return SaveLibrary(device, library, meta, false, artChanged);
         }
 
         public static SaveResult DeleteTrack(IpodDevice device, TrackItem target)
         {
             ParsedItunesDb meta;
-            List<TrackItem> library = LoadLibrary(device.RootPath, out meta);
+            List<TrackItem> library = LoadLibrary(device.RootPath, out meta, false);
             TrackItem match = library.Find(t => t.Id == target.Id || (!string.IsNullOrEmpty(target.AbsolutePath) && string.Equals(t.AbsolutePath, target.AbsolutePath, StringComparison.OrdinalIgnoreCase)));
             if (match != null)
             {
                 library.Remove(match);
             }
-            SaveResult res = SaveLibrary(device, library, meta);
+            SaveResult res = SaveLibrary(device, library, meta, false, false);
             // Only delete the physical file AFTER the signed iTunesDB saved successfully!
             if (res.Success && match != null && !string.IsNullOrEmpty(match.AbsolutePath) && File.Exists(match.AbsolutePath))
             {

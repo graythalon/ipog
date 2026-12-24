@@ -114,8 +114,11 @@ namespace PodFlow.Models
                 // 3b. Native Win32 IOCTL_STORAGE_QUERY_PROPERTY (reads USB device serial directly from driver)
                 ProbeStorageDeviceProperty(driveLetter, info, candidateGuids, candidateSource);
 
-                // 3c. Registry HKLM\SYSTEM\CurrentControlSet\Enum\USB\VID_05AC* & USBSTOR Apple iPod entries
-                ProbeAppleUsbRegistry(info, candidateGuids, candidateSource);
+                // 3c. Registry HKLM\SYSTEM\CurrentControlSet\Enum\USB\VID_05AC* (only when iPod_Control exists on this drive!)
+                if (Directory.Exists(Path.Combine(ipodRoot, "iPod_Control")))
+                {
+                    ProbeAppleUsbRegistry(info, candidateGuids, candidateSource);
+                }
             }
 
             // 4. Count existing Fxx folders to help identify Classic (50 folders) vs older models (20)

@@ -131,6 +131,8 @@ namespace PodFlow.Models
             }
             catch { }
 
+            // Put initialized iPods (iPod_Control present) ahead of generic removable USB drives
+            devices.Sort((a, b) => b.IsInitialized.CompareTo(a.IsInitialized));
             return devices;
         }
 
