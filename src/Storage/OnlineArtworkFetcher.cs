@@ -63,8 +63,11 @@ namespace PodFlow.Storage
                 return "";
             }
 
-            // Strip common filename/youtube noise: (Official Video), [HQ], (feat. ...), file extensions
-            s = Regex.Replace(s, @"\.(mp3|m4a|m4v|mp4|wav|flac|aac)$", "", RegexOptions.IgnoreCase);
+            // Strip common filename/youtube/video release noise: (Official Video), [HQ], 1080p, S01E02, file extensions
+            s = Regex.Replace(s, @"\.(mp3|m4a|m4v|mp4|mkv|avi|mov|webm|wmv|wav|flac|aac)$", "", RegexOptions.IgnoreCase);
+            s = Regex.Replace(s, @"[\._]+", " ");
+            s = Regex.Replace(s, @"\b(480p|720p|1080p|2160p|4k|x264|x265|h264|hevc|bluray|bdrip|webrip|web-dl|dvdrip|ipod)\b", "", RegexOptions.IgnoreCase);
+            s = Regex.Replace(s, @"\bS\d{1,2}E\d{1,2}\b", "", RegexOptions.IgnoreCase);
             s = Regex.Replace(s, @"[\(\[](official|lyric|audio|video|hd|hq|remaster(ed)?|deluxe|explicit|clean|bonus)[^\)\]]*[\)\]]", "", RegexOptions.IgnoreCase);
             s = Regex.Replace(s, @"[\(\[](feat\.?|ft\.?)[^\)\]]*[\)\]]", "", RegexOptions.IgnoreCase);
             s = Regex.Replace(s, @"\s+", " ").Trim();
@@ -102,7 +105,7 @@ namespace PodFlow.Storage
 
             // 1. iTunes Search API (Album search first if album name exists, else Song search)
             bool hasAlbum = !string.IsNullOrEmpty(cleanAlbum);
-            await QueryItunesAsync(primaryQuery, hasAlbum ? "album" : "song", results, seenUrls, ct);
+            await QueryItunesAsync(primaryQuery, "music", hasAlbum ? "album" : "song", results, seenUrls, ct);
 
             // If album search gave few/no hits, also try artist + song title on iTunes
             if (results.Count < 3 && !string.IsNullOrEmpty(cleanTitle))
@@ -110,11 +113,11 @@ namespace PodFlow.Storage
                 string songQuery = !string.IsNullOrEmpty(cleanArtist) ? (cleanArtist + " " + cleanTitle) : cleanTitle;
                 if (!songQuery.Equals(primaryQuery, StringComparison.OrdinalIgnoreCase))
                 {
-                    await QueryItunesAsync(songQuery, "song", results, seenUrls, ct);
+                    await QueryItunesAsync(songQuery, "music", "song", results, seenUrls, ct);
                 }
                 else if (hasAlbum)
                 {
-                    await QueryItunesAsync(primaryQuery, "song", results, seenUrls, ct);
+                    await QueryItunesAsync(primaryQuery, "music", "song", results, seenUrls, ct);
                 }
             }
 
@@ -127,28 +130,156 @@ namespace PodFlow.Storage
             return results;
         }
 
-        public static async Task<List<ArtworkSearchCandidate>> SearchCustomQueryAsync(string rawQuery, CancellationToken ct = default(CancellationToken))
+        /// <summary>
+        /// Searches Apple iTunes for Movies, TV Shows, Music Videos, or Video Podcasts posters.
+        /// </summary>
+        public static async Task<List<ArtworkSearchCandidate>> SearchVideoAsync(string title, string artistOrShow, string category, CancellationToken ct = default(CancellationToken))
         {
             List<ArtworkSearchCandidate> results = new List<ArtworkSearchCandidate>();
             HashSet<string> seenUrls = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            if (string.IsNullOrWhiteSpace(rawQuery)) return results;
 
-            await QueryItunesAsync(rawQuery.Trim(), "album", results, seenUrls, ct);
-            if (results.Count < 6 && !ct.IsCancellationRequested)
-                await QueryItunesAsync(rawQuery.Trim(), "song", results, seenUrls, ct);
-            if (results.Count < 6 && !ct.IsCancellationRequested)
-                await QueryDeezerAsync(rawQuery.Trim(), true, results, seenUrls, ct);
+            string cleanTitle = CleanQueryPart(title);
+            string cleanShow = CleanQueryPart(artistOrShow);
+            string cat = (category ?? "movie").Trim().ToLowerInvariant();
+
+            string primary = !string.IsNullOrEmpty(cleanShow) && (cat == "tvshow" || cat == "videopodcast")
+                ? cleanShow
+                : (!string.IsNullOrEmpty(cleanTitle) ? cleanTitle : cleanShow);
+            if (cat == "musicvideo" && !string.IsNullOrEmpty(cleanShow) && !string.IsNullOrEmpty(cleanTitle))
+                primary = cleanShow + " " + cleanTitle;
+
+            if (string.IsNullOrWhiteSpace(primary)) return results;
+
+            if (cat == "tvshow")
+            {
+                await QueryItunesAsync(primary, "tvShow", "tvSeason", results, seenUrls, ct);
+                if (results.Count < 3 && !string.IsNullOrEmpty(cleanTitle) && !cleanTitle.Equals(primary, StringComparison.OrdinalIgnoreCase))
+                    await QueryItunesAsync(cleanTitle, "tvShow", "tvSeason", results, seenUrls, ct);
+                if (results.Count < 3)
+                    await QueryItunesAsync(primary, "movie", "movie", results, seenUrls, ct);
+            }
+            else if (cat == "musicvideo")
+            {
+                await QueryItunesAsync(primary, "musicVideo", "musicVideo", results, seenUrls, ct);
+                if (results.Count < 4)
+                    await QueryItunesAsync(primary, "music", "song", results, seenUrls, ct);
+                if (results.Count < 4 && !ct.IsCancellationRequested)
+                    await QueryDeezerAsync(primary, false, results, seenUrls, ct);
+            }
+            else if (cat == "videopodcast")
+            {
+                await QueryItunesAsync(primary, "podcast", "podcast", results, seenUrls, ct);
+                if (results.Count < 3 && !string.IsNullOrEmpty(cleanTitle) && !cleanTitle.Equals(primary, StringComparison.OrdinalIgnoreCase))
+                    await QueryItunesAsync(cleanTitle, "podcast", "podcast", results, seenUrls, ct);
+            }
+            else
+            {
+                await QueryItunesAsync(primary, "movie", "movie", results, seenUrls, ct);
+                if (results.Count < 3)
+                    await QueryItunesAsync(primary, "tvShow", "tvSeason", results, seenUrls, ct);
+                if (results.Count < 3)
+                    await QueryItunesAsync(primary, "musicVideo", "musicVideo", results, seenUrls, ct);
+            }
+
+            // Stable sort: boost exact/prefix title matches while strictly preserving iTunes popularity order on ties
+            if (results.Count > 1 && !string.IsNullOrEmpty(primary))
+            {
+                List<KeyValuePair<int, ArtworkSearchCandidate>> indexed = new List<KeyValuePair<int, ArtworkSearchCandidate>>(results.Count);
+                for (int i = 0; i < results.Count; i++)
+                    indexed.Add(new KeyValuePair<int, ArtworkSearchCandidate>(i, results[i]));
+
+                indexed.Sort((a, b) =>
+                {
+                    int sa = ScoreVideoCandidate(a.Value, primary, cleanTitle, cleanShow);
+                    int sb = ScoreVideoCandidate(b.Value, primary, cleanTitle, cleanShow);
+                    int cmp = sb.CompareTo(sa);
+                    return cmp != 0 ? cmp : a.Key.CompareTo(b.Key);
+                });
+
+                results.Clear();
+                foreach (var kv in indexed) results.Add(kv.Value);
+            }
 
             return results;
         }
 
-        private static async Task QueryItunesAsync(string query, string entity, List<ArtworkSearchCandidate> dest, HashSet<string> seenUrls, CancellationToken ct)
+        private static int ScoreVideoCandidate(ArtworkSearchCandidate c, string primary, string cleanTitle, string cleanShow)
+        {
+            if (c == null) return 0;
+            string t = (c.TrackName ?? "").Trim();
+            string a = (c.AlbumName ?? "").Trim();
+            string art = (c.ArtistName ?? "").Trim();
+            string q = !string.IsNullOrEmpty(cleanTitle) ? cleanTitle : primary;
+
+            int score = 0;
+            if (t.Equals(q, StringComparison.OrdinalIgnoreCase) || a.Equals(q, StringComparison.OrdinalIgnoreCase)) score += 100;
+            else if (t.Equals(primary, StringComparison.OrdinalIgnoreCase) || a.Equals(primary, StringComparison.OrdinalIgnoreCase)) score += 90;
+            else if (t.StartsWith(q, StringComparison.OrdinalIgnoreCase) || a.StartsWith(q, StringComparison.OrdinalIgnoreCase)) score += 60;
+            else if (t.IndexOf(q, StringComparison.OrdinalIgnoreCase) >= 0 || a.IndexOf(q, StringComparison.OrdinalIgnoreCase) >= 0) score += 30;
+
+            if (!string.IsNullOrEmpty(cleanShow) && art.IndexOf(cleanShow, StringComparison.OrdinalIgnoreCase) >= 0)
+                score += 40;
+            return score;
+        }
+
+        public static async Task<List<ArtworkSearchCandidate>> SearchCustomQueryAsync(string rawQuery, CancellationToken ct = default(CancellationToken), bool isVideo = false, string videoCategory = null)
+        {
+            List<ArtworkSearchCandidate> results = new List<ArtworkSearchCandidate>();
+            HashSet<string> seenUrls = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            if (string.IsNullOrWhiteSpace(rawQuery)) return results;
+            string q = rawQuery.Trim();
+
+            if (isVideo)
+            {
+                string cat = (videoCategory ?? "movie").Trim().ToLowerInvariant();
+                if (cat == "tvshow")
+                {
+                    await QueryItunesAsync(q, "tvShow", "tvSeason", results, seenUrls, ct);
+                    if (results.Count < 6 && !ct.IsCancellationRequested)
+                        await QueryItunesAsync(q, "movie", "movie", results, seenUrls, ct);
+                }
+                else if (cat == "musicvideo")
+                {
+                    await QueryItunesAsync(q, "musicVideo", "musicVideo", results, seenUrls, ct);
+                    if (results.Count < 6 && !ct.IsCancellationRequested)
+                        await QueryItunesAsync(q, "music", "song", results, seenUrls, ct);
+                }
+                else if (cat == "videopodcast")
+                {
+                    await QueryItunesAsync(q, "podcast", "podcast", results, seenUrls, ct);
+                    if (results.Count < 6 && !ct.IsCancellationRequested)
+                        await QueryItunesAsync(q, "tvShow", "tvSeason", results, seenUrls, ct);
+                }
+                else
+                {
+                    await QueryItunesAsync(q, "movie", "movie", results, seenUrls, ct);
+                    if (results.Count < 6 && !ct.IsCancellationRequested)
+                        await QueryItunesAsync(q, "tvShow", "tvSeason", results, seenUrls, ct);
+                    if (results.Count < 6 && !ct.IsCancellationRequested)
+                        await QueryItunesAsync(q, "musicVideo", "musicVideo", results, seenUrls, ct);
+                }
+                if (results.Count < 6 && !ct.IsCancellationRequested)
+                    await QueryItunesAsync(q, "all", "", results, seenUrls, ct);
+                return results;
+            }
+
+            await QueryItunesAsync(q, "music", "album", results, seenUrls, ct);
+            if (results.Count < 6 && !ct.IsCancellationRequested)
+                await QueryItunesAsync(q, "music", "song", results, seenUrls, ct);
+            if (results.Count < 6 && !ct.IsCancellationRequested)
+                await QueryDeezerAsync(q, true, results, seenUrls, ct);
+
+            return results;
+        }
+
+        private static async Task QueryItunesAsync(string query, string media, string entity, List<ArtworkSearchCandidate> dest, HashSet<string> seenUrls, CancellationToken ct)
         {
             if (ct.IsCancellationRequested) return;
             try
             {
-                string url = string.Format("https://itunes.apple.com/search?term={0}&media=music&entity={1}&limit=8",
-                    Uri.EscapeDataString(query), entity);
+                string entityParam = !string.IsNullOrEmpty(entity) ? ("&entity=" + Uri.EscapeDataString(entity)) : "";
+                string url = string.Format("https://itunes.apple.com/search?term={0}&media={1}{2}&limit=8",
+                    Uri.EscapeDataString(query), Uri.EscapeDataString(media ?? "music"), entityParam);
                 string json = await FetchStringAsync(url, 8000, ct);
                 if (string.IsNullOrEmpty(json)) return;
 
@@ -176,16 +307,21 @@ namespace PodFlow.Storage
                     if (seenUrls.Contains(art600)) continue;
                     seenUrls.Add(art600);
 
+                    string colName = GetStr(dict, "collectionName");
+                    string trkName = GetStr(dict, "trackName");
+                    string artName = GetStr(dict, "artistName");
+                    if (string.IsNullOrEmpty(colName)) colName = trkName;
+
                     dest.Add(new ArtworkSearchCandidate
                     {
                         ImageUrl = art600,
                         PreviewUrl = art100.Replace("100x100bb", "300x300bb"),
-                        AlbumName = GetStr(dict, "collectionName"),
-                        ArtistName = GetStr(dict, "artistName"),
-                        TrackName = GetStr(dict, "trackName"),
+                        AlbumName = colName,
+                        ArtistName = artName,
+                        TrackName = trkName,
                         Source = "iTunes"
                     });
-                    if (dest.Count >= 10) break;
+                    if (dest.Count >= 12) break;
                 }
             }
             catch { }

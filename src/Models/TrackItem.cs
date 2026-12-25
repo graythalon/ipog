@@ -34,8 +34,15 @@ namespace PodFlow.Models
         public int RowIndex { get; set; }
 
         public uint MediaType { get; set; }
-        public string Category { get; set; } // "music", "movie", "tvshow", "musicvideo", "podcast"
+        public string Category { get; set; } // "music", "movie", "tvshow", "musicvideo", "videopodcast", "podcast"
         public bool IsVideo { get; set; }
+
+        // Native iPod Classic TV Show metadata (MHOD 19/20/21 + mhit+0xD4/0xD8)
+        public string TvShow { get; set; }
+        public string TvEpisode { get; set; }
+        public string TvNetwork { get; set; }
+        public int SeasonNumber { get; set; }
+        public int EpisodeNumber { get; set; }
 
         // ArtworkDB & mhit artwork link fields (critical for iPod Classic 5G/6G/7G!)
         public uint MhiiLink { get; set; }
@@ -175,6 +182,104 @@ namespace PodFlow.Models
             }
         }
 
+        public string CategoryDisplayLabel
+        {
+            get { return CategoryKeyToDisplayLabel(Category, IsVideo); }
+        }
+
+        public string VideoCategoryBadge
+        {
+            get
+            {
+                string key = NormalizeCategoryKey(Category, IsVideo);
+                if (key == "tvshow")
+                {
+                    if (SeasonNumber > 0 && EpisodeNumber > 0)
+                        return string.Format("TV Show · S{0}E{1}", SeasonNumber, EpisodeNumber);
+                    if (SeasonNumber > 0)
+                        return string.Format("TV Show · S{0}", SeasonNumber);
+                    return "TV Show";
+                }
+                return CategoryKeyToDisplayLabel(key, IsVideo);
+            }
+        }
+
+        public string VideoDetailSubtitle
+        {
+            get
+            {
+                string key = NormalizeCategoryKey(Category, IsVideo);
+                if (key == "tvshow")
+                {
+                    string show = !string.IsNullOrWhiteSpace(TvShow) ? TvShow.Trim() : "";
+                    if (string.IsNullOrEmpty(show) && !string.IsNullOrWhiteSpace(Artist) && !Artist.Equals("Unknown Artist", StringComparison.OrdinalIgnoreCase))
+                        show = Artist.Trim();
+                    if (!string.IsNullOrEmpty(show)) return show;
+                    return "TV Show";
+                }
+                if (key == "musicvideo")
+                {
+                    if (!string.IsNullOrWhiteSpace(Artist) && !Artist.Equals("Unknown Artist", StringComparison.OrdinalIgnoreCase))
+                        return Artist.Trim();
+                    return "Music Video";
+                }
+                if (key == "videopodcast")
+                {
+                    if (!string.IsNullOrWhiteSpace(Album) && !Album.Equals("Videos", StringComparison.OrdinalIgnoreCase) && !Album.Equals("Unknown Album", StringComparison.OrdinalIgnoreCase))
+                        return Album.Trim();
+                    if (!string.IsNullOrWhiteSpace(Artist) && !Artist.Equals("Unknown Artist", StringComparison.OrdinalIgnoreCase))
+                        return Artist.Trim();
+                    return "Video Podcast";
+                }
+                if (!string.IsNullOrWhiteSpace(Artist) && !Artist.Equals("Unknown Artist", StringComparison.OrdinalIgnoreCase))
+                    return Artist.Trim();
+                return "";
+            }
+        }
+
+        public static string NormalizeCategoryKey(string labelOrKey, bool defaultVideo = false)
+        {
+            if (string.IsNullOrWhiteSpace(labelOrKey))
+                return defaultVideo ? "movie" : "music";
+
+            string s = labelOrKey.Trim().ToLowerInvariant().Replace(" ", "").Replace("-", "").Replace("_", "");
+            if (s == "movie" || s == "movies" || s == "film") return "movie";
+            if (s == "tvshow" || s == "tvshows" || s == "tv" || s == "show") return "tvshow";
+            if (s == "musicvideo" || s == "musicvideos" || s == "mv") return "musicvideo";
+            if (s == "videopodcast" || s == "videopodcasts") return "videopodcast";
+            if (s == "podcast" || s == "podcasts") return "podcast";
+            if (s == "music" || s == "audio" || s == "song") return "music";
+            return defaultVideo ? "movie" : "music";
+        }
+
+        public static bool IsVideoCategoryKey(string catKey)
+        {
+            string k = NormalizeCategoryKey(catKey, false);
+            return k == "movie" || k == "tvshow" || k == "musicvideo" || k == "videopodcast";
+        }
+
+        public static uint CategoryKeyToMediaType(string catKey, bool isVideo)
+        {
+            string k = NormalizeCategoryKey(catKey, isVideo);
+            if (k == "tvshow") return 0x00000040u;
+            if (k == "musicvideo") return 0x00000020u;
+            if (k == "videopodcast") return 0x00000006u;
+            if (k == "movie") return 0x00000002u;
+            if (k == "podcast") return 0x00000004u;
+            return isVideo ? 0x00000002u : 0x00000001u;
+        }
+
+        public static string CategoryKeyToDisplayLabel(string catKey, bool defaultVideo = false)
+        {
+            string k = NormalizeCategoryKey(catKey, defaultVideo);
+            if (k == "movie") return "Movie";
+            if (k == "tvshow") return "TV Show";
+            if (k == "musicvideo") return "Music Video";
+            if (k == "videopodcast") return "Video Podcast";
+            if (k == "podcast") return "Podcast";
+            return "Music";
+        }
+
         public string DurationFormatted
         {
             get
@@ -213,6 +318,11 @@ namespace PodFlow.Models
             Genre = "Other";
             Composer = "";
             Comment = "";
+            TvShow = "";
+            TvEpisode = "";
+            TvNetwork = "";
+            SeasonNumber = 0;
+            EpisodeNumber = 0;
             Year = DateTime.Now.Year;
             TrackNumber = 1;
             TotalTracks = 1;

@@ -14,6 +14,12 @@ namespace PodFlow.Models
         public string SampleSongTitle { get; set; }
         public List<TrackItem> Tracks { get; set; }
 
+        public bool IsVideoGroup { get; set; }
+        public string VideoCategory { get; set; }
+        public string VideoFilePath { get; set; }
+        public int VideoDurationMs { get; set; }
+        public int FrameCaptureStep { get; set; }
+
         public byte[] ExistingArtBytes { get; set; }
         public byte[] PendingArtBytes { get; set; }
         public bool IsApproved { get; set; }
@@ -71,6 +77,15 @@ namespace PodFlow.Models
             catch { return null; }
         }
 
+        public string CategoryTagLabel
+        {
+            get
+            {
+                if (!IsVideoGroup) return "";
+                return TrackItem.CategoryKeyToDisplayLabel(VideoCategory, true);
+            }
+        }
+
         public static List<AlbumArtGroup> BuildGroupsFromLibrary(List<TrackItem> library)
         {
             List<AlbumArtGroup> groups = new List<AlbumArtGroup>();
@@ -80,28 +95,118 @@ namespace PodFlow.Models
 
             foreach (TrackItem t in library)
             {
-                if (t.IsVideo) continue;
+                if (t.IsVideo)
+                {
+                    string vCat = TrackItem.NormalizeCategoryKey(t.Category, true);
+                    string key;
+                    string cardTitle;
+                    string cardSub;
+
+                    if (vCat == "tvshow")
+                    {
+                        string showName = !string.IsNullOrWhiteSpace(t.TvShow) ? t.TvShow.Trim() : "";
+                        if (string.IsNullOrEmpty(showName) && !string.IsNullOrWhiteSpace(t.Album) &&
+                            !t.Album.Equals("Videos", StringComparison.OrdinalIgnoreCase) &&
+                            !t.Album.Equals("Unknown Album", StringComparison.OrdinalIgnoreCase))
+                            showName = t.Album.Trim();
+                        if (string.IsNullOrEmpty(showName) && !string.IsNullOrWhiteSpace(t.Artist) &&
+                            !t.Artist.Equals("Unknown Artist", StringComparison.OrdinalIgnoreCase))
+                            showName = t.Artist.Trim();
+
+                        if (!string.IsNullOrEmpty(showName))
+                        {
+                            key = "TV|" + showName;
+                            cardTitle = showName;
+                            cardSub = "TV Show";
+                        }
+                        else
+                        {
+                            key = "VID|" + (t.AbsolutePath ?? t.Id.ToString());
+                            cardTitle = t.DisplayTitle;
+                            cardSub = "TV Show";
+                        }
+                    }
+                    else if (vCat == "videopodcast")
+                    {
+                        string podName = (!string.IsNullOrWhiteSpace(t.Album) &&
+                            !t.Album.Equals("Videos", StringComparison.OrdinalIgnoreCase) &&
+                            !t.Album.Equals("Unknown Album", StringComparison.OrdinalIgnoreCase))
+                            ? t.Album.Trim()
+                            : "";
+                        if (!string.IsNullOrEmpty(podName))
+                        {
+                            key = "VPOD|" + podName;
+                            cardTitle = podName;
+                            cardSub = "Video Podcast";
+                        }
+                        else
+                        {
+                            key = "VID|" + (t.AbsolutePath ?? t.Id.ToString());
+                            cardTitle = t.DisplayTitle;
+                            cardSub = "Video Podcast";
+                        }
+                    }
+                    else
+                    {
+                        string uniqueId = !string.IsNullOrEmpty(t.IpodPath)
+                            ? t.IpodPath
+                            : (!string.IsNullOrEmpty(t.AbsolutePath) ? t.AbsolutePath : t.Id.ToString());
+                        key = "VID|" + uniqueId;
+                        cardTitle = t.DisplayTitle;
+                        string sub = t.VideoDetailSubtitle;
+                        cardSub = !string.IsNullOrWhiteSpace(sub) ? sub : TrackItem.CategoryKeyToDisplayLabel(vCat, true);
+                    }
+
+                    AlbumArtGroup vGrp;
+                    if (!map.TryGetValue(key, out vGrp))
+                    {
+                        vGrp = new AlbumArtGroup
+                        {
+                            GroupKey = key,
+                            AlbumTitle = cardTitle,
+                            ArtistName = cardSub,
+                            SampleSongTitle = t.DisplayTitle,
+                            IsVideoGroup = true,
+                            VideoCategory = vCat
+                        };
+                        map[key] = vGrp;
+                        groups.Add(vGrp);
+                    }
+
+                    vGrp.Tracks.Add(t);
+                    if (string.IsNullOrEmpty(vGrp.VideoFilePath) && !string.IsNullOrEmpty(t.AbsolutePath) && File.Exists(t.AbsolutePath))
+                    {
+                        vGrp.VideoFilePath = t.AbsolutePath;
+                        vGrp.VideoDurationMs = t.LengthMs;
+                    }
+                    if (vGrp.ExistingArtBytes == null && t.HasArtwork)
+                    {
+                        vGrp.ExistingArtBytes = t.ArtworkData;
+                    }
+                    continue;
+                }
 
                 string rawAlbum = (t.Album ?? "").Trim();
                 bool hasNamedAlbum = !string.IsNullOrEmpty(rawAlbum) &&
                                      !rawAlbum.Equals("Unknown Album", StringComparison.OrdinalIgnoreCase);
 
                 string artist = !string.IsNullOrWhiteSpace(t.Artist) ? t.Artist.Trim() : "Unknown Artist";
-                string key = hasNamedAlbum
+                string mKey = hasNamedAlbum
                     ? ("ALB|" + rawAlbum + "|" + artist)
                     : ("TRK|" + (t.AbsolutePath ?? t.Id.ToString()));
 
                 AlbumArtGroup grp;
-                if (!map.TryGetValue(key, out grp))
+                if (!map.TryGetValue(mKey, out grp))
                 {
                     grp = new AlbumArtGroup
                     {
-                        GroupKey = key,
+                        GroupKey = mKey,
                         AlbumTitle = hasNamedAlbum ? rawAlbum : t.DisplayTitle,
                         ArtistName = artist,
-                        SampleSongTitle = t.DisplayTitle
+                        SampleSongTitle = t.DisplayTitle,
+                        IsVideoGroup = false
                     };
-                    map[key] = grp;
+                    map[mKey] = grp;
                     groups.Add(grp);
                 }
 
@@ -112,7 +217,7 @@ namespace PodFlow.Models
                 }
             }
 
-            // Sort missing-art albums first so the user sees what needs attention immediately, then alphabetically!
+            // Sort missing-art items first so the user sees what needs attention immediately, then alphabetically!
             groups.Sort((a, b) =>
             {
                 int missCmp = a.HasExistingArt.CompareTo(b.HasExistingArt);

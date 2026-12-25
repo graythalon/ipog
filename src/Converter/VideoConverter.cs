@@ -4,6 +4,7 @@ using System.Diagnostics;
 using System.Globalization;
 using System.Text.RegularExpressions;
 using System.Threading.Tasks;
+using PodFlow.Storage;
 
 namespace PodFlow.Converter
 {
@@ -73,6 +74,79 @@ namespace PodFlow.Converter
             string ext = (Path.GetExtension(filePath) ?? "").ToLowerInvariant();
             return ext == ".mp4" || ext == ".m4v" || ext == ".mkv" || ext == ".avi" ||
                    ext == ".mov" || ext == ".webm" || ext == ".wmv" || ext == ".flv" || ext == ".ts";
+        }
+
+        /// <summary>
+        /// Captures a crisp single video frame thumbnail via FFmpeg (used for automatic video art and manual "Grab Frame").
+        /// Retries at 0s if seekFraction overshoots a very short clip.
+        /// </summary>
+        public static byte[] ExtractVideoThumbnailBytes(string ffmpegPath, string videoFilePath, int durationMs = 0, double seekFraction = 0.15)
+        {
+            if (string.IsNullOrEmpty(ffmpegPath) || !File.Exists(ffmpegPath)) return null;
+            if (string.IsNullOrEmpty(videoFilePath) || !File.Exists(videoFilePath)) return null;
+
+            double seekSec = 0.0;
+            if (durationMs > 3000)
+            {
+                double frac = Math.Max(0.0, Math.Min(0.85, seekFraction));
+                seekSec = Math.Max(1.0, Math.Min(90.0, (durationMs / 1000.0) * frac));
+            }
+            else if (durationMs <= 0 && seekFraction > 0.01)
+            {
+                seekSec = Math.Max(1.0, Math.Round(10.0 * seekFraction, 1));
+            }
+
+            byte[] captured = RunFrameCaptureOnce(ffmpegPath, videoFilePath, seekSec);
+            if ((captured == null || captured.Length < 64) && seekSec > 0.0)
+            {
+                captured = RunFrameCaptureOnce(ffmpegPath, videoFilePath, 0.0);
+            }
+            if (captured == null || captured.Length < 64) return null;
+            return OnlineArtworkFetcher.NormalizeCoverImage(captured);
+        }
+
+        private static byte[] RunFrameCaptureOnce(string ffmpegPath, string videoFilePath, double seekSec)
+        {
+            string tmpJpg = Path.Combine(Path.GetTempPath(), string.Format("podflow_frame_{0}.jpg", Guid.NewGuid().ToString("N").Substring(0, 10)));
+            try
+            {
+                string seekArg = seekSec > 0.0
+                    ? string.Format(CultureInfo.InvariantCulture, "-ss {0:0.##} ", seekSec)
+                    : "";
+                string args = string.Format(
+                    "-hide_banner -loglevel error {0}-i \"{1}\" -frames:v 1 -vf \"scale='min(480,iw)':-2\" -q:v 3 -f image2 -y \"{2}\"",
+                    seekArg, videoFilePath, tmpJpg);
+
+                ProcessStartInfo psi = new ProcessStartInfo
+                {
+                    FileName = ffmpegPath,
+                    Arguments = args,
+                    CreateNoWindow = true,
+                    UseShellExecute = false,
+                    RedirectStandardError = true,
+                    RedirectStandardOutput = false
+                };
+
+                using (Process p = Process.Start(psi))
+                {
+                    if (!p.WaitForExit(10000))
+                    {
+                        try { p.Kill(); } catch { }
+                        return null;
+                    }
+                    if (p.ExitCode == 0 && File.Exists(tmpJpg))
+                    {
+                        FileInfo fi = new FileInfo(tmpJpg);
+                        if (fi.Length >= 64) return File.ReadAllBytes(tmpJpg);
+                    }
+                }
+            }
+            catch { }
+            finally
+            {
+                if (File.Exists(tmpJpg)) try { File.Delete(tmpJpg); } catch { }
+            }
+            return null;
         }
 
         /// <summary>

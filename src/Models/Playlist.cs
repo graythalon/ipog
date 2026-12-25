@@ -6,6 +6,7 @@ namespace PodFlow.Models
     {
         public string Title { get; set; }
         public bool IsMaster { get; set; }
+        public bool IsPodcast { get; set; }
         public List<int> TrackIds { get; set; }
 
         public int TrackCount

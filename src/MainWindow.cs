@@ -85,6 +85,9 @@ namespace PodFlow
         private TextBox _videoSearchBox;
         private ListBox _videoListBox;
         private Border _videoEmptyState;
+        private string _activeVideoCategoryFilter = "all";
+        private Dictionary<string, Button> _videoCategoryFilterBtns = new Dictionary<string, Button>();
+        private Dictionary<string, TextBlock> _videoCategoryFilterLabels = new Dictionary<string, TextBlock>();
 
         private TextBox _filesSearchBox;
         private ListBox _filesListBox;
@@ -105,22 +108,26 @@ namespace PodFlow
         private Dictionary<string, ArtworkCardRefs> _artworkCardMap = new Dictionary<string, ArtworkCardRefs>();
         private TextBox _artworkSearchBox;
         private Button _artworkFilterMissingBtn;
+        private Button _artworkFilterVideosBtn;
         private Button _artworkFetchAllBtn;
         private Button _artworkApplyBtn;
         private TextBlock _artworkApplyLabel;
         private WrapPanel _artworkWrapPanel;
         private Border _artworkEmptyState;
         private bool _artworkMissingOnly = false;
+        private bool _artworkVideosOnly = false;
         private bool _isFetchingArtwork = false;
 
         // Visual Cover Picker Modal
         private Border _coverPickerOverlay;
         private TextBlock _coverPickerSubtitle;
         private TextBox _coverPickerSearchBox;
+        private Button _coverPickerGrabFrameBtn;
         private WrapPanel _coverPickerResultsWrap;
         private TextBlock _coverPickerStatusText;
         private AlbumArtGroup _coverPickerTargetGroup = null;
         private TrackItem _coverPickerTargetTrack = null;
+        private int _coverPickerFrameStep = 0;
         private CancellationTokenSource _coverPickerCts = null;
 
         // Converter View
@@ -130,6 +137,14 @@ namespace PodFlow
         private ComboBox _transcodeCategoryCombo;
         private TextBox _transcodeTitleInput;
         private TextBox _transcodeArtistInput;
+        private Grid _transcodeTvRow;
+        private TextBox _transcodeShowInput;
+        private TextBox _transcodeSeasonInput;
+        private TextBox _transcodeEpisodeInput;
+        private Border _transcodeArtPreviewBorder;
+        private Path _transcodeArtPlaceholder;
+        private TextBlock _transcodeArtStatusText;
+        private byte[] _transcodeCustomArtBytes = null;
         private CheckBox _transcodeAutoTransferCheck;
         private Button _transcodeStartBtn;
         private string _selectedVideoPath = null;
@@ -144,10 +159,16 @@ namespace PodFlow
         private TextBox _editAlbumBox;
         private TextBox _editGenreBox;
         private ComboBox _editCategoryCombo;
+        private Grid _editTvRow;
+        private TextBox _editTvShowBox;
+        private TextBox _editSeasonBox;
+        private TextBox _editEpisodeBox;
+        private Button _editGrabFrameBtn;
         private Border _editArtPreviewBorder;
         private Path _editArtPlaceholderIcon;
         private byte[] _editPendingArtBytes = null;
         private bool _editArtCleared = false;
+        private int _editFrameCaptureStep = 0;
 
         private Border _repairModalOverlay;
         private TextBlock _repairDeviceLabel;
@@ -978,10 +999,11 @@ namespace PodFlow
         {
             Grid grid = new Grid();
             grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             grid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
 
-            DockPanel header = new DockPanel { Margin = new Thickness(0, 0, 0, 12) };
-            Border search = ModernControls.CreateModernSearchBox("Search videos...", out _videoSearchBox, 280);
+            DockPanel header = new DockPanel { Margin = new Thickness(0, 0, 0, 10) };
+            Border search = ModernControls.CreateModernSearchBox("Search videos...", out _videoSearchBox, 260);
             search.HorizontalAlignment = HorizontalAlignment.Left;
             _videoSearchBox.TextChanged += (s, e) => ApplyFilters();
             DockPanel.SetDock(search, Dock.Left);
@@ -998,6 +1020,19 @@ namespace PodFlow
             header.Children.Add(search);
             Grid.SetRow(header, 0);
             grid.Children.Add(header);
+
+            // Native iPod Video Category Filter Bar (All / Movies / TV Shows / Music Videos / Video Podcasts)
+            StackPanel catBar = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 10) };
+            _videoCategoryFilterBtns.Clear();
+            _videoCategoryFilterLabels.Clear();
+            AddVideoCategoryPill(catBar, "all", "All");
+            AddVideoCategoryPill(catBar, "movie", "Movies");
+            AddVideoCategoryPill(catBar, "tvshow", "TV Shows");
+            AddVideoCategoryPill(catBar, "musicvideo", "Music Videos");
+            AddVideoCategoryPill(catBar, "videopodcast", "Video Podcasts");
+            UpdateVideoCategoryPillStyles();
+            Grid.SetRow(catBar, 1);
+            grid.Children.Add(catBar);
 
             Border tableCard = new Border { CornerRadius = new CornerRadius(10), BorderThickness = new Thickness(1) };
             tableCard.SetBinding(Border.BackgroundProperty, new Binding("SurfaceBackground") { Source = _tm });
@@ -1027,10 +1062,111 @@ namespace PodFlow
             tableGrid.Children.Add(_videoEmptyState);
 
             tableCard.Child = tableGrid;
-            Grid.SetRow(tableCard, 1);
+            Grid.SetRow(tableCard, 2);
             grid.Children.Add(tableCard);
 
             return grid;
+        }
+
+        private void AddVideoCategoryPill(StackPanel bar, string key, string label)
+        {
+            TextBlock tb = new TextBlock
+            {
+                Text = label,
+                FontSize = 11.5,
+                FontWeight = FontWeights.Medium,
+                VerticalAlignment = VerticalAlignment.Center
+            };
+            Button btn = new Button
+            {
+                Content = tb,
+                Padding = new Thickness(11, 5, 11, 5),
+                Margin = new Thickness(0, 0, 6, 0),
+                BorderThickness = new Thickness(1),
+                Cursor = Cursors.Hand
+            };
+
+            ControlTemplate tpl = new ControlTemplate(typeof(Button));
+            FrameworkElementFactory bd = new FrameworkElementFactory(typeof(Border));
+            bd.SetValue(Border.CornerRadiusProperty, new CornerRadius(7));
+            bd.SetBinding(Border.BackgroundProperty, new Binding("Background") { RelativeSource = new RelativeSource(RelativeSourceMode.TemplatedParent) });
+            bd.SetBinding(Border.BorderBrushProperty, new Binding("BorderBrush") { RelativeSource = new RelativeSource(RelativeSourceMode.TemplatedParent) });
+            bd.SetBinding(Border.BorderThicknessProperty, new Binding("BorderThickness") { RelativeSource = new RelativeSource(RelativeSourceMode.TemplatedParent) });
+            bd.SetBinding(Border.PaddingProperty, new Binding("Padding") { RelativeSource = new RelativeSource(RelativeSourceMode.TemplatedParent) });
+            FrameworkElementFactory cp = new FrameworkElementFactory(typeof(ContentPresenter));
+            cp.SetValue(ContentPresenter.HorizontalAlignmentProperty, HorizontalAlignment.Center);
+            cp.SetValue(ContentPresenter.VerticalAlignmentProperty, VerticalAlignment.Center);
+            bd.AppendChild(cp);
+            tpl.VisualTree = bd;
+            btn.Template = tpl;
+
+            string catKey = key;
+            btn.Click += (s, e) =>
+            {
+                _activeVideoCategoryFilter = catKey;
+                UpdateVideoCategoryPillStyles();
+                ApplyFilters();
+            };
+
+            _videoCategoryFilterBtns[key] = btn;
+            _videoCategoryFilterLabels[key] = tb;
+            bar.Children.Add(btn);
+        }
+
+        private void UpdateVideoCategoryPillStyles()
+        {
+            foreach (var kvp in _videoCategoryFilterBtns)
+            {
+                string key = kvp.Key;
+                Button btn = kvp.Value;
+                TextBlock tb = _videoCategoryFilterLabels[key];
+                bool active = string.Equals(key, _activeVideoCategoryFilter, StringComparison.OrdinalIgnoreCase);
+                if (active)
+                {
+                    btn.SetBinding(Button.BackgroundProperty, new Binding("AccentSoftBrush") { Source = _tm });
+                    btn.SetBinding(Button.BorderBrushProperty, new Binding("AccentBrush") { Source = _tm });
+                    tb.SetBinding(TextBlock.ForegroundProperty, new Binding("AccentLightBrush") { Source = _tm });
+                    tb.FontWeight = FontWeights.SemiBold;
+                }
+                else
+                {
+                    btn.SetBinding(Button.BackgroundProperty, new Binding("SurfaceElevated") { Source = _tm });
+                    btn.SetBinding(Button.BorderBrushProperty, new Binding("BorderBrush") { Source = _tm });
+                    tb.SetBinding(TextBlock.ForegroundProperty, new Binding("TextSecondary") { Source = _tm });
+                    tb.FontWeight = FontWeights.Medium;
+                }
+            }
+        }
+
+        private void UpdateVideoCategoryCounts()
+        {
+            if (_videoCategoryFilterLabels == null || _videoCategoryFilterLabels.Count == 0) return;
+            int all = 0, mov = 0, tv = 0, mv = 0, vpod = 0;
+            foreach (TrackItem t in _library)
+            {
+                if (!t.IsVideo) continue;
+                all++;
+                string k = TrackItem.NormalizeCategoryKey(t.Category, true);
+                if (k == "tvshow") tv++;
+                else if (k == "musicvideo") mv++;
+                else if (k == "videopodcast") vpod++;
+                else mov++;
+            }
+
+            SetCatPillCount("all", "All", all);
+            SetCatPillCount("movie", "Movies", mov);
+            SetCatPillCount("tvshow", "TV Shows", tv);
+            SetCatPillCount("musicvideo", "Music Videos", mv);
+            SetCatPillCount("videopodcast", "Video Podcasts", vpod);
+        }
+
+        private void SetCatPillCount(string key, string baseLabel, int count)
+        {
+            TextBlock tb;
+            if (_videoCategoryFilterLabels.TryGetValue(key, out tb) && tb != null)
+            {
+                tb.Text = count > 0 ? string.Format("{0} ({1})", baseLabel, count) : baseLabel;
+            }
         }
 
         // ======================= 2B. ARTWORK VIEW =======================
@@ -1043,19 +1179,24 @@ namespace PodFlow
             DockPanel header = new DockPanel { Margin = new Thickness(0, 0, 0, 12) };
 
             StackPanel leftBar = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
-            Border search = ModernControls.CreateModernSearchBox("Search albums...", out _artworkSearchBox, 240);
+            Border search = ModernControls.CreateModernSearchBox("Search albums & videos...", out _artworkSearchBox, 230);
             _artworkSearchBox.TextChanged += (s, e) => RebuildArtworkGrid();
             leftBar.Children.Add(search);
 
             _artworkFilterMissingBtn = ModernControls.CreateSecondaryButton("Missing Only", OnToggleMissingOnlyClicked);
             _artworkFilterMissingBtn.Margin = new Thickness(8, 0, 0, 0);
-            _artworkFilterMissingBtn.ToolTip = "Show only albums without artwork";
+            _artworkFilterMissingBtn.ToolTip = "Show only albums & videos without artwork";
             leftBar.Children.Add(_artworkFilterMissingBtn);
+
+            _artworkFilterVideosBtn = ModernControls.CreateSecondaryButton("Videos", OnToggleVideosOnlyArtworkClicked, ModernControls.GeomVideo);
+            _artworkFilterVideosBtn.Margin = new Thickness(6, 0, 0, 0);
+            _artworkFilterVideosBtn.ToolTip = "Show only videos";
+            leftBar.Children.Add(_artworkFilterVideosBtn);
             DockPanel.SetDock(leftBar, Dock.Left);
 
             StackPanel rightBar = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
             _artworkFetchAllBtn = ModernControls.CreatePrimaryButton("Fetch Missing", OnFetchMissingArtworkClicked, ModernControls.GeomSparkles);
-            _artworkFetchAllBtn.ToolTip = "Pull album art from the internet for albums missing covers (review before applying)";
+            _artworkFetchAllBtn.ToolTip = "Fetch covers online or capture video frames for items missing art (review before applying)";
             rightBar.Children.Add(_artworkFetchAllBtn);
 
             _artworkApplyBtn = CreateApplyArtworkButton();
@@ -1083,7 +1224,7 @@ namespace PodFlow
             sv.Content = _artworkWrapPanel;
             bodyGrid.Children.Add(sv);
 
-            _artworkEmptyState = BuildEmptyOverlay("No albums to show", "Open Drive / Folder", OnChooseCustomFolder);
+            _artworkEmptyState = BuildEmptyOverlay("No albums or videos to show", "Open Drive / Folder", OnChooseCustomFolder);
             bodyGrid.Children.Add(_artworkEmptyState);
 
             bodyCard.Child = bodyGrid;
@@ -1250,13 +1391,15 @@ namespace PodFlow
             _transcodeCategoryCombo.Items.Add("Movie");
             _transcodeCategoryCombo.Items.Add("TV Show");
             _transcodeCategoryCombo.Items.Add("Music Video");
+            _transcodeCategoryCombo.Items.Add("Video Podcast");
             _transcodeCategoryCombo.SelectedIndex = 0;
+            _transcodeCategoryCombo.SelectionChanged += (s, e) => UpdateTranscodeTvFieldsVisibility();
             colCat.Children.Add(_transcodeCategoryCombo);
             Grid.SetColumn(colCat, 2);
             row1.Children.Add(colCat);
             form.Children.Add(row1);
 
-            Grid row2 = new Grid { Margin = new Thickness(0, 0, 0, 14) };
+            Grid row2 = new Grid { Margin = new Thickness(0, 0, 0, 12) };
             row2.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             row2.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(12) });
             row2.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
@@ -1268,11 +1411,83 @@ namespace PodFlow
             row2.Children.Add(colTitle);
 
             StackPanel colArtist = new StackPanel();
-            colArtist.Children.Add(CreateFieldLabel("ARTIST"));
-            colArtist.Children.Add(ModernControls.CreateModernTextBox("Artist or show", out _transcodeArtistInput));
+            colArtist.Children.Add(CreateFieldLabel("ARTIST / STUDIO"));
+            colArtist.Children.Add(ModernControls.CreateModernTextBox("Artist or studio", out _transcodeArtistInput));
             Grid.SetColumn(colArtist, 2);
             row2.Children.Add(colArtist);
             form.Children.Add(row2);
+
+            // Dynamic TV Show fields (only visible when Category = TV Show)
+            _transcodeTvRow = new Grid { Margin = new Thickness(0, 0, 0, 12), Visibility = Visibility.Collapsed };
+            _transcodeTvRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(2.2, GridUnitType.Star) });
+            _transcodeTvRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(10) });
+            _transcodeTvRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(82) });
+            _transcodeTvRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(10) });
+            _transcodeTvRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(82) });
+
+            StackPanel colShow = new StackPanel();
+            colShow.Children.Add(CreateFieldLabel("SHOW NAME"));
+            colShow.Children.Add(ModernControls.CreateModernTextBox("e.g. Breaking Bad", out _transcodeShowInput));
+            Grid.SetColumn(colShow, 0);
+            _transcodeTvRow.Children.Add(colShow);
+
+            StackPanel colSeason = new StackPanel();
+            colSeason.Children.Add(CreateFieldLabel("SEASON"));
+            colSeason.Children.Add(ModernControls.CreateModernTextBox("1", out _transcodeSeasonInput));
+            Grid.SetColumn(colSeason, 2);
+            _transcodeTvRow.Children.Add(colSeason);
+
+            StackPanel colEp = new StackPanel();
+            colEp.Children.Add(CreateFieldLabel("EPISODE"));
+            colEp.Children.Add(ModernControls.CreateModernTextBox("1", out _transcodeEpisodeInput));
+            Grid.SetColumn(colEp, 4);
+            _transcodeTvRow.Children.Add(colEp);
+            form.Children.Add(_transcodeTvRow);
+
+            // Optional custom video art (otherwise auto-captures a crisp video frame!)
+            DockPanel artRow = new DockPanel { Margin = new Thickness(0, 0, 0, 14) };
+            _transcodeArtPreviewBorder = new Border
+            {
+                Width = 44,
+                Height = 44,
+                CornerRadius = new CornerRadius(7),
+                BorderThickness = new Thickness(1),
+                Margin = new Thickness(0, 0, 10, 0),
+                Cursor = Cursors.Hand,
+                ToolTip = "Pick custom cover image"
+            };
+            _transcodeArtPreviewBorder.SetBinding(Border.BackgroundProperty, new Binding("InputBackground") { Source = _tm });
+            _transcodeArtPreviewBorder.SetBinding(Border.BorderBrushProperty, new Binding("BorderBrush") { Source = _tm });
+            _transcodeArtPlaceholder = ModernControls.CreateVectorIcon(ModernControls.GeomImage, 16, null, "TextMuted");
+            _transcodeArtPreviewBorder.Child = _transcodeArtPlaceholder;
+            _transcodeArtPreviewBorder.MouseLeftButtonDown += (s, e) => OnPickTranscodeArtClicked();
+            DockPanel.SetDock(_transcodeArtPreviewBorder, Dock.Left);
+            artRow.Children.Add(_transcodeArtPreviewBorder);
+
+            StackPanel artRightBtns = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+            Button pickArtBtn = ModernControls.CreateSecondaryButton("Pick Cover", (s, e) => OnPickTranscodeArtClicked(), ModernControls.GeomFolder);
+            pickArtBtn.Padding = new Thickness(10, 5, 10, 5);
+            artRightBtns.Children.Add(pickArtBtn);
+
+            Button resetArtBtn = ModernControls.CreateIconButton(ModernControls.GeomRefresh, "Use automatic video frame", (s, e) =>
+            {
+                _transcodeCustomArtBytes = null;
+                UpdateTranscodeArtPreview(null);
+            }, false, false, 28);
+            resetArtBtn.Margin = new Thickness(6, 0, 0, 0);
+            artRightBtns.Children.Add(resetArtBtn);
+            DockPanel.SetDock(artRightBtns, Dock.Right);
+            artRow.Children.Add(artRightBtns);
+
+            StackPanel artInfo = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+            TextBlock artLbl = new TextBlock { Text = "VIDEO ARTWORK", FontSize = 10, FontWeight = FontWeights.Bold };
+            artLbl.SetBinding(TextBlock.ForegroundProperty, new Binding("TextMuted") { Source = _tm });
+            _transcodeArtStatusText = new TextBlock { Text = "Auto-captures poster frame on convert", FontSize = 11.5, Margin = new Thickness(0, 2, 0, 0) };
+            _transcodeArtStatusText.SetBinding(TextBlock.ForegroundProperty, new Binding("TextSecondary") { Source = _tm });
+            artInfo.Children.Add(artLbl);
+            artInfo.Children.Add(_transcodeArtStatusText);
+            artRow.Children.Add(artInfo);
+            form.Children.Add(artRow);
 
             _transcodeAutoTransferCheck = ModernControls.CreateModernCheckBox("Transfer to iPod automatically", true);
             _transcodeAutoTransferCheck.Margin = new Thickness(0, 0, 0, 16);
@@ -1316,18 +1531,20 @@ namespace PodFlow
         {
             Border b = CreateHeaderBar();
             Grid g = new Grid();
-            g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(36) });
-            g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(2.5, GridUnitType.Star) });
-            g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(145) });
-            g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(84) });
-            g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(60) });
+            g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(34) });
+            g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(2.2, GridUnitType.Star) });
+            g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(136) });
+            g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(124) });
+            g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(72) });
+            g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(54) });
             g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(94) });
 
             AddHeaderText(g, 0, "#");
             AddHeaderText(g, 1, "TITLE");
-            AddHeaderText(g, 2, "FILE");
-            AddHeaderText(g, 3, "SIZE");
-            AddHeaderText(g, 4, "TIME");
+            AddHeaderText(g, 2, "CATEGORY");
+            AddHeaderText(g, 3, "FILE");
+            AddHeaderText(g, 4, "SIZE");
+            AddHeaderText(g, 5, "TIME");
             b.Child = g;
             return b;
         }
@@ -1389,7 +1606,7 @@ namespace PodFlow
                 AddColDef(grid, new GridLength(94));
 
                 grid.AppendChild(MakeCellText("RowIndex", 0, "TextMuted", 11.5, FontWeights.Normal, false));
-                grid.AppendChild(MakeMusicTitleWithThumbCell(1));
+                grid.AppendChild(MakeTitleWithThumbCell(1, false));
                 grid.AppendChild(MakeCellText("Artist", 2, "TextSecondary", 12, FontWeights.Normal, false));
                 grid.AppendChild(MakeCellText("Album", 3, "TextMuted", 12, FontWeights.Normal, false));
                 grid.AppendChild(MakeCellText("ShortFileLabel", 4, "AccentLightBrush", 11, FontWeights.Medium, true));
@@ -1398,19 +1615,21 @@ namespace PodFlow
             }
             else
             {
-                AddColDef(grid, new GridLength(36));
-                AddColDef(grid, new GridLength(2.5, GridUnitType.Star));
-                AddColDef(grid, new GridLength(145));
-                AddColDef(grid, new GridLength(84));
-                AddColDef(grid, new GridLength(60));
+                AddColDef(grid, new GridLength(34));
+                AddColDef(grid, new GridLength(2.2, GridUnitType.Star));
+                AddColDef(grid, new GridLength(136));
+                AddColDef(grid, new GridLength(124));
+                AddColDef(grid, new GridLength(72));
+                AddColDef(grid, new GridLength(54));
                 AddColDef(grid, new GridLength(94));
 
                 grid.AppendChild(MakeCellText("RowIndex", 0, "TextMuted", 11.5, FontWeights.Normal, false));
-                grid.AppendChild(MakeCellText("DisplayTitle", 1, "TextMain", 12.5, FontWeights.SemiBold, false));
-                grid.AppendChild(MakeCellText("ShortFileLabel", 2, "AccentLightBrush", 11, FontWeights.Medium, true));
-                grid.AppendChild(MakeCellText("SizeFormatted", 3, "TextMuted", 11.5, FontWeights.Normal, false));
-                grid.AppendChild(MakeCellText("DurationFormatted", 4, "TextSecondary", 11.5, FontWeights.Normal, false));
-                grid.AppendChild(MakeTrackActionPanel(5));
+                grid.AppendChild(MakeTitleWithThumbCell(1, true));
+                grid.AppendChild(MakeVideoCategoryBadgeCell(2));
+                grid.AppendChild(MakeCellText("ShortFileLabel", 3, "AccentLightBrush", 11, FontWeights.Medium, true));
+                grid.AppendChild(MakeCellText("SizeFormatted", 4, "TextMuted", 11.5, FontWeights.Normal, false));
+                grid.AppendChild(MakeCellText("DurationFormatted", 5, "TextSecondary", 11.5, FontWeights.Normal, false));
+                grid.AppendChild(MakeTrackActionPanel(6));
             }
 
             dt.VisualTree = grid;
@@ -1459,7 +1678,7 @@ namespace PodFlow
             grid.AppendChild(cd);
         }
 
-        private FrameworkElementFactory MakeMusicTitleWithThumbCell(int col)
+        private FrameworkElementFactory MakeTitleWithThumbCell(int col, bool isVideo)
         {
             FrameworkElementFactory cell = new FrameworkElementFactory(typeof(Grid));
             cell.SetValue(Grid.ColumnProperty, col);
@@ -1482,7 +1701,7 @@ namespace PodFlow
 
             FrameworkElementFactory thumbGrid = new FrameworkElementFactory(typeof(Grid));
             FrameworkElementFactory fallbackIcon = new FrameworkElementFactory(typeof(Path));
-            fallbackIcon.SetValue(Path.DataProperty, Geometry.Parse(ModernControls.GeomMusic));
+            fallbackIcon.SetValue(Path.DataProperty, Geometry.Parse(isVideo ? ModernControls.GeomVideo : ModernControls.GeomMusic));
             fallbackIcon.SetValue(Path.WidthProperty, 11.0);
             fallbackIcon.SetValue(Path.HeightProperty, 11.0);
             fallbackIcon.SetValue(Path.StretchProperty, Stretch.Uniform);
@@ -1511,6 +1730,41 @@ namespace PodFlow
             cell.AppendChild(tb);
 
             return cell;
+        }
+
+        private FrameworkElementFactory MakeVideoCategoryBadgeCell(int col)
+        {
+            ControlTemplate tpl = new ControlTemplate(typeof(Button));
+            FrameworkElementFactory bd = new FrameworkElementFactory(typeof(Border));
+            bd.SetValue(Border.CornerRadiusProperty, new CornerRadius(6));
+            bd.SetValue(Border.BorderThicknessProperty, new Thickness(1));
+            bd.SetValue(Border.PaddingProperty, new Thickness(8, 3, 8, 3));
+            bd.SetBinding(Border.BackgroundProperty, new Binding("InputBackground") { Source = _tm });
+            bd.SetBinding(Border.BorderBrushProperty, new Binding("BorderBrush") { Source = _tm });
+
+            FrameworkElementFactory tb = new FrameworkElementFactory(typeof(TextBlock));
+            tb.SetBinding(TextBlock.TextProperty, new Binding("VideoCategoryBadge"));
+            tb.SetBinding(TextBlock.ForegroundProperty, new Binding("TextSecondary") { Source = _tm });
+            tb.SetValue(TextBlock.FontSizeProperty, 10.5);
+            tb.SetValue(TextBlock.FontWeightProperty, FontWeights.SemiBold);
+            tb.SetValue(TextBlock.TextTrimmingProperty, TextTrimming.CharacterEllipsis);
+            tb.SetValue(TextBlock.VerticalAlignmentProperty, VerticalAlignment.Center);
+            bd.AppendChild(tb);
+            tpl.VisualTree = bd;
+
+            FrameworkElementFactory btn = new FrameworkElementFactory(typeof(Button));
+            btn.SetValue(Grid.ColumnProperty, col);
+            btn.SetValue(Button.HorizontalAlignmentProperty, HorizontalAlignment.Left);
+            btn.SetValue(Button.VerticalAlignmentProperty, VerticalAlignment.Center);
+            btn.SetValue(Button.MaxWidthProperty, 126.0);
+            btn.SetValue(Button.MarginProperty, new Thickness(0, 0, 8, 0));
+            btn.SetValue(Button.CursorProperty, Cursors.Hand);
+            btn.SetValue(Button.ToolTipProperty, "Click to change iPod video category");
+            btn.SetValue(Button.BorderThicknessProperty, new Thickness(0));
+            btn.SetValue(Button.TemplateProperty, tpl);
+            btn.SetBinding(Button.TagProperty, new Binding("."));
+            btn.AddHandler(Button.ClickEvent, new RoutedEventHandler(OnTemplateVideoCategoryClicked));
+            return btn;
         }
 
         private FrameworkElementFactory MakeCellText(string bindProp, int col, string themeBrush, double size, FontWeight weight, bool mono)
@@ -1671,6 +1925,13 @@ namespace PodFlow
             searchArtBtn.Padding = new Thickness(8, 4, 8, 4);
             artBtnRow.Children.Add(searchArtBtn);
 
+            _editGrabFrameBtn = ModernControls.CreateSecondaryButton("Frame", OnGrabFrameForEditingTrack, ModernControls.GeomVideo);
+            _editGrabFrameBtn.Padding = new Thickness(8, 4, 8, 4);
+            _editGrabFrameBtn.Margin = new Thickness(6, 0, 0, 0);
+            _editGrabFrameBtn.ToolTip = "Capture a poster frame from this video (click again for next scene)";
+            _editGrabFrameBtn.Visibility = Visibility.Collapsed;
+            artBtnRow.Children.Add(_editGrabFrameBtn);
+
             Button fileArtBtn = ModernControls.CreateSecondaryButton("File", OnPickLocalArtForEditingTrack, ModernControls.GeomFolder);
             fileArtBtn.Padding = new Thickness(8, 4, 8, 4);
             fileArtBtn.Margin = new Thickness(6, 0, 0, 0);
@@ -1704,7 +1965,7 @@ namespace PodFlow
             b3.Margin = new Thickness(0, 0, 0, 10);
             sp.Children.Add(b3);
 
-            Grid gRow = new Grid { Margin = new Thickness(0, 0, 0, 18) };
+            Grid gRow = new Grid { Margin = new Thickness(0, 0, 0, 10) };
             gRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             gRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(10) });
             gRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
@@ -1716,18 +1977,48 @@ namespace PodFlow
             gRow.Children.Add(cGenre);
 
             StackPanel cCat = new StackPanel();
-            cCat.Children.Add(CreateFieldLabel("TYPE"));
+            cCat.Children.Add(CreateFieldLabel("CATEGORY"));
             _editCategoryCombo = ModernControls.CreateModernComboBox(34);
-            _editCategoryCombo.Items.Add("music");
-            _editCategoryCombo.Items.Add("movie");
-            _editCategoryCombo.Items.Add("tvshow");
-            _editCategoryCombo.Items.Add("musicvideo");
+            _editCategoryCombo.Items.Add("Music");
+            _editCategoryCombo.Items.Add("Movie");
+            _editCategoryCombo.Items.Add("TV Show");
+            _editCategoryCombo.Items.Add("Music Video");
+            _editCategoryCombo.Items.Add("Video Podcast");
+            _editCategoryCombo.Items.Add("Podcast");
+            _editCategoryCombo.SelectionChanged += (s, e) => UpdateEditTvFieldsVisibility();
             cCat.Children.Add(_editCategoryCombo);
             Grid.SetColumn(cCat, 2);
             gRow.Children.Add(cCat);
             sp.Children.Add(gRow);
 
-            StackPanel btnRow = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
+            // Dynamic TV Show fields (only visible when Category = TV Show)
+            _editTvRow = new Grid { Margin = new Thickness(0, 0, 0, 14), Visibility = Visibility.Collapsed };
+            _editTvRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(2.0, GridUnitType.Star) });
+            _editTvRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(8) });
+            _editTvRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(66) });
+            _editTvRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(8) });
+            _editTvRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(66) });
+
+            StackPanel eShow = new StackPanel();
+            eShow.Children.Add(CreateFieldLabel("TV SHOW"));
+            eShow.Children.Add(ModernControls.CreateModernTextBox("Show name", out _editTvShowBox));
+            Grid.SetColumn(eShow, 0);
+            _editTvRow.Children.Add(eShow);
+
+            StackPanel eSeason = new StackPanel();
+            eSeason.Children.Add(CreateFieldLabel("SEASON"));
+            eSeason.Children.Add(ModernControls.CreateModernTextBox("1", out _editSeasonBox));
+            Grid.SetColumn(eSeason, 2);
+            _editTvRow.Children.Add(eSeason);
+
+            StackPanel eEp = new StackPanel();
+            eEp.Children.Add(CreateFieldLabel("EPISODE"));
+            eEp.Children.Add(ModernControls.CreateModernTextBox("1", out _editEpisodeBox));
+            Grid.SetColumn(eEp, 4);
+            _editTvRow.Children.Add(eEp);
+            sp.Children.Add(_editTvRow);
+
+            StackPanel btnRow = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 6, 0, 0) };
             Button cancelBtn = ModernControls.CreateSecondaryButton("Cancel", (s, e) => _editModalOverlay.Visibility = Visibility.Collapsed);
             cancelBtn.Margin = new Thickness(0, 0, 8, 0);
             Button saveBtn = ModernControls.CreatePrimaryButton("Save", OnSaveEditModalClicked);
@@ -1889,15 +2180,16 @@ namespace PodFlow
             topBar.Children.Add(titleStack);
             sp.Children.Add(topBar);
 
-            // Search bar + Search + From PC
+            // Search bar + Search + Grab Frame (for videos) + From PC
             Grid searchRow = new Grid { Margin = new Thickness(0, 0, 0, 10) };
             searchRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             searchRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(8) });
             searchRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             searchRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(6) });
             searchRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            searchRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
 
-            Border searchBoxWrap = ModernControls.CreateModernSearchBox("Search artist, album or song...", out _coverPickerSearchBox, double.NaN);
+            Border searchBoxWrap = ModernControls.CreateModernSearchBox("Search album, movie, or show...", out _coverPickerSearchBox, double.NaN);
             _coverPickerSearchBox.KeyDown += (s, e) =>
             {
                 if (e.Key == Key.Enter)
@@ -1913,8 +2205,15 @@ namespace PodFlow
             Grid.SetColumn(goBtn, 2);
             searchRow.Children.Add(goBtn);
 
+            _coverPickerGrabFrameBtn = ModernControls.CreateSecondaryButton("Grab Frame", OnCoverPickerGrabFrameClicked, ModernControls.GeomVideo);
+            _coverPickerGrabFrameBtn.Margin = new Thickness(0, 0, 6, 0);
+            _coverPickerGrabFrameBtn.ToolTip = "Capture a poster frame from this video";
+            _coverPickerGrabFrameBtn.Visibility = Visibility.Collapsed;
+            Grid.SetColumn(_coverPickerGrabFrameBtn, 4);
+            searchRow.Children.Add(_coverPickerGrabFrameBtn);
+
             Button pcBtn = ModernControls.CreateSecondaryButton("From PC", OnCoverPickerPickLocalFile, ModernControls.GeomFolder);
-            Grid.SetColumn(pcBtn, 4);
+            Grid.SetColumn(pcBtn, 5);
             searchRow.Children.Add(pcBtn);
             sp.Children.Add(searchRow);
 
@@ -2110,6 +2409,7 @@ namespace PodFlow
             if (_themeToggleIcon != null)
                 _themeToggleIcon.Data = Geometry.Parse(_tm.IsLightTheme ? ModernControls.GeomMoon : ModernControls.GeomSun);
             UpdateNavSelectionVisuals();
+            UpdateVideoCategoryPillStyles();
             UpdateArtworkFilterButtonStyle();
             if (_artworkGroups != null && _artworkGroups.Count > 0) RebuildArtworkGrid();
         }
@@ -2249,6 +2549,7 @@ namespace PodFlow
             if (_videoBadge != null) _videoBadge.Text = vCount.ToString();
             if (_filesBadge != null) _filesBadge.Text = _rawFiles.Count.ToString();
 
+            UpdateVideoCategoryCounts();
             _artworkGroups = AlbumArtGroup.BuildGroupsFromLibrary(_library);
             UpdateArtworkBadgeAndApplyButton();
             RebuildArtworkGrid();
@@ -2279,7 +2580,10 @@ namespace PodFlow
                 }
                 else
                 {
-                    if (MatchesTrack(t, vq))
+                    string vCat = TrackItem.NormalizeCategoryKey(t.Category, true);
+                    bool catMatches = string.Equals(_activeVideoCategoryFilter, "all", StringComparison.OrdinalIgnoreCase) ||
+                                      string.Equals(vCat, _activeVideoCategoryFilter, StringComparison.OrdinalIgnoreCase);
+                    if (catMatches && MatchesTrack(t, vq))
                     {
                         t.RowIndex = vIdx++;
                         _videoViewItems.Add(t);
@@ -2309,11 +2613,83 @@ namespace PodFlow
             return (t.DisplayTitle != null && t.DisplayTitle.ToLowerInvariant().Contains(q)) ||
                    (t.Artist != null && t.Artist.ToLowerInvariant().Contains(q)) ||
                    (t.Album != null && t.Album.ToLowerInvariant().Contains(q)) ||
+                   (t.TvShow != null && t.TvShow.ToLowerInvariant().Contains(q)) ||
+                   (t.CategoryDisplayLabel != null && t.CategoryDisplayLabel.ToLowerInvariant().Contains(q)) ||
                    (t.FileName != null && t.FileName.ToLowerInvariant().Contains(q)) ||
                    (t.IpodPath != null && t.IpodPath.ToLowerInvariant().Contains(q));
         }
 
         // ======================= TEMPLATE ROW HANDLERS =======================
+        private void OnTemplateVideoCategoryClicked(object sender, RoutedEventArgs e)
+        {
+            Button btn = sender as Button;
+            TrackItem t = btn != null ? btn.Tag as TrackItem : null;
+            if (t == null || _isBusy) return;
+
+            ContextMenu menu = new ContextMenu();
+            string currentCat = TrackItem.NormalizeCategoryKey(t.Category, true);
+
+            string[][] choices = new string[][]
+            {
+                new string[] { "movie", "Movie" },
+                new string[] { "tvshow", "TV Show" },
+                new string[] { "musicvideo", "Music Video" },
+                new string[] { "videopodcast", "Video Podcast" }
+            };
+
+            foreach (string[] c in choices)
+            {
+                string catKey = c[0];
+                string label = c[1];
+                MenuItem mi = new MenuItem
+                {
+                    Header = label,
+                    IsCheckable = true,
+                    IsChecked = string.Equals(currentCat, catKey, StringComparison.OrdinalIgnoreCase)
+                };
+                mi.Click += (ms, me) => QuickSetVideoCategoryAsync(t, catKey);
+                menu.Items.Add(mi);
+            }
+
+            menu.Items.Add(new Separator());
+            MenuItem editMi = new MenuItem { Header = "Edit Show / Season / Artwork..." };
+            editMi.Click += (ms, me) => OpenEditModal(t);
+            menu.Items.Add(editMi);
+
+            menu.PlacementTarget = btn;
+            menu.IsOpen = true;
+        }
+
+        private async void QuickSetVideoCategoryAsync(TrackItem track, string newCatKey)
+        {
+            if (track == null || _currentIpod == null || _isBusy) return;
+
+            string norm = TrackItem.NormalizeCategoryKey(newCatKey, true);
+            if (string.Equals(TrackItem.NormalizeCategoryKey(track.Category, true), norm, StringComparison.OrdinalIgnoreCase))
+                return;
+
+            track.Category = norm;
+            track.IsVideo = true;
+            track.MediaType = TrackItem.CategoryKeyToMediaType(norm, true);
+            if (norm == "tvshow" && string.IsNullOrWhiteSpace(track.TvShow))
+            {
+                if (!string.IsNullOrWhiteSpace(track.Artist) && !track.Artist.Equals("Unknown Artist", StringComparison.OrdinalIgnoreCase))
+                    track.TvShow = track.Artist.Trim();
+                else
+                    track.TvShow = track.DisplayTitle;
+                if (track.SeasonNumber <= 0) track.SeasonNumber = 1;
+                if (track.EpisodeNumber <= 0) track.EpisodeNumber = 1;
+            }
+
+            StopPlayback();
+            SetJobState(true, "Updating category...", TrackItem.CategoryKeyToDisplayLabel(norm, true), 55);
+            SaveResult res = await Task.Run(() => IpodFileManager.UpdateTrackMetadata(_currentIpod, track));
+            SetJobState(false);
+
+            if (!HandleSaveResult(res)) return;
+            ShowToast(string.Format("Moved to {0}", TrackItem.CategoryKeyToDisplayLabel(norm, true)));
+            await LoadLibraryAsync();
+        }
         private void OnTemplatePlayTrackClicked(object sender, RoutedEventArgs e)
         {
             Button btn = sender as Button;
@@ -2372,15 +2748,81 @@ namespace PodFlow
             _editingTrack = track;
             _editPendingArtBytes = null;
             _editArtCleared = false;
+            _editFrameCaptureStep = 0;
             _editFileReadonly.Text = track.IpodPath;
             _editTitleBox.Text = track.DisplayTitle;
             _editArtistBox.Text = track.Artist;
             _editAlbumBox.Text = track.Album;
             _editGenreBox.Text = track.Genre;
-            _editCategoryCombo.SelectedItem = track.Category ?? (track.IsVideo ? "movie" : "music");
+
+            string catLabel = TrackItem.CategoryKeyToDisplayLabel(track.Category, track.IsVideo);
+            _editCategoryCombo.SelectedItem = catLabel;
             if (_editCategoryCombo.SelectedIndex < 0) _editCategoryCombo.SelectedIndex = 0;
+
+            if (_editTvShowBox != null)
+            {
+                string showVal = !string.IsNullOrWhiteSpace(track.TvShow) ? track.TvShow : "";
+                if (string.IsNullOrEmpty(showVal) && track.Category == "tvshow" && !string.IsNullOrWhiteSpace(track.Artist) && !track.Artist.Equals("Unknown Artist", StringComparison.OrdinalIgnoreCase))
+                    showVal = track.Artist;
+                _editTvShowBox.Text = showVal;
+            }
+            if (_editSeasonBox != null) _editSeasonBox.Text = track.SeasonNumber > 0 ? track.SeasonNumber.ToString() : "";
+            if (_editEpisodeBox != null) _editEpisodeBox.Text = track.EpisodeNumber > 0 ? track.EpisodeNumber.ToString() : "";
+
+            UpdateEditTvFieldsVisibility();
             UpdateEditArtPreview(track.ArtworkData);
             _editModalOverlay.Visibility = Visibility.Visible;
+        }
+
+        private void UpdateEditTvFieldsVisibility()
+        {
+            string selCat = TrackItem.NormalizeCategoryKey((_editCategoryCombo != null && _editCategoryCombo.SelectedItem != null) ? _editCategoryCombo.SelectedItem.ToString() : "music", false);
+            bool isTv = (selCat == "tvshow");
+            bool isVid = (_editingTrack != null && _editingTrack.IsVideo) || TrackItem.IsVideoCategoryKey(selCat);
+
+            if (_editTvRow != null)
+                _editTvRow.Visibility = isTv ? Visibility.Visible : Visibility.Collapsed;
+            if (_editGrabFrameBtn != null)
+                _editGrabFrameBtn.Visibility = (isVid && _editingTrack != null && !string.IsNullOrEmpty(_editingTrack.AbsolutePath) && File.Exists(_editingTrack.AbsolutePath))
+                    ? Visibility.Visible
+                    : Visibility.Collapsed;
+        }
+
+        private async void OnGrabFrameForEditingTrack(object sender, RoutedEventArgs e)
+        {
+            if (_editingTrack == null || string.IsNullOrEmpty(_editingTrack.AbsolutePath) || !File.Exists(_editingTrack.AbsolutePath))
+            {
+                ShowToast("Video file not found on iPod");
+                return;
+            }
+            string ffmpegPath = VideoConverter.FindFfmpeg(_appRootDir);
+            if (string.IsNullOrEmpty(ffmpegPath))
+            {
+                ShowToast("FFmpeg not found - cannot capture video frame");
+                return;
+            }
+
+            double[] fracs = new double[] { 0.15, 0.35, 0.55, 0.75 };
+            double frac = fracs[_editFrameCaptureStep % fracs.Length];
+            _editFrameCaptureStep++;
+
+            if (_editGrabFrameBtn != null) _editGrabFrameBtn.IsEnabled = false;
+            string vidPath = _editingTrack.AbsolutePath;
+            int durMs = _editingTrack.LengthMs;
+            byte[] frame = await Task.Run(() => VideoConverter.ExtractVideoThumbnailBytes(ffmpegPath, vidPath, durMs, frac));
+            if (_editGrabFrameBtn != null) _editGrabFrameBtn.IsEnabled = true;
+
+            if (frame != null && frame.Length >= 64)
+            {
+                _editPendingArtBytes = frame;
+                _editArtCleared = false;
+                UpdateEditArtPreview(frame);
+                ShowToast(string.Format("Captured frame ({0}%) - click Save", (int)(frac * 100)));
+            }
+            else
+            {
+                ShowToast("Could not capture video frame");
+            }
         }
 
         private void UpdateEditArtPreview(byte[] imgBytes)
@@ -2405,7 +2847,15 @@ namespace PodFlow
             string artist = _editArtistBox != null ? _editArtistBox.Text.Trim() : _editingTrack.Artist;
             string album = _editAlbumBox != null ? _editAlbumBox.Text.Trim() : _editingTrack.Album;
             string title = _editTitleBox != null ? _editTitleBox.Text.Trim() : _editingTrack.DisplayTitle;
-            string q = OnlineArtworkFetcher.BuildSearchQuery(artist, album, title);
+            string selCat = TrackItem.NormalizeCategoryKey((_editCategoryCombo != null && _editCategoryCombo.SelectedItem != null) ? _editCategoryCombo.SelectedItem.ToString() : _editingTrack.Category, _editingTrack.IsVideo);
+            bool isVid = _editingTrack.IsVideo || TrackItem.IsVideoCategoryKey(selCat);
+            string q;
+            if (isVid && selCat == "tvshow" && _editTvShowBox != null && !string.IsNullOrWhiteSpace(_editTvShowBox.Text))
+                q = OnlineArtworkFetcher.CleanQueryPart(_editTvShowBox.Text.Trim());
+            else if (isVid && selCat == "movie")
+                q = OnlineArtworkFetcher.CleanQueryPart(title);
+            else
+                q = OnlineArtworkFetcher.BuildSearchQuery(artist, album, title);
             OpenCoverPicker(null, _editingTrack, title, q);
         }
 
@@ -2428,9 +2878,39 @@ namespace PodFlow
             _editingTrack.Artist = _editArtistBox.Text.Trim();
             _editingTrack.Album = _editAlbumBox.Text.Trim();
             _editingTrack.Genre = _editGenreBox.Text.Trim();
-            string cat = (_editCategoryCombo.SelectedItem ?? "music").ToString();
+            string cat = TrackItem.NormalizeCategoryKey((_editCategoryCombo.SelectedItem ?? "Music").ToString(), _editingTrack.IsVideo);
             _editingTrack.Category = cat;
-            _editingTrack.IsVideo = (cat == "movie" || cat == "tvshow" || cat == "musicvideo");
+            _editingTrack.IsVideo = TrackItem.IsVideoCategoryKey(cat);
+            _editingTrack.MediaType = TrackItem.CategoryKeyToMediaType(cat, _editingTrack.IsVideo);
+
+            if (cat == "tvshow")
+            {
+                string showText = _editTvShowBox != null ? _editTvShowBox.Text.Trim() : "";
+                if (string.IsNullOrWhiteSpace(showText))
+                    showText = (!string.IsNullOrWhiteSpace(_editingTrack.Artist) && !_editingTrack.Artist.Equals("Unknown Artist", StringComparison.OrdinalIgnoreCase))
+                        ? _editingTrack.Artist
+                        : _editingTrack.Title;
+                _editingTrack.TvShow = showText;
+
+                int seasonNum = 0, epNum = 0;
+                if (_editSeasonBox != null) int.TryParse(_editSeasonBox.Text.Trim(), out seasonNum);
+                if (_editEpisodeBox != null) int.TryParse(_editEpisodeBox.Text.Trim(), out epNum);
+                _editingTrack.SeasonNumber = Math.Max(0, seasonNum);
+                _editingTrack.EpisodeNumber = Math.Max(0, epNum);
+                if (seasonNum > 0 && epNum > 0)
+                    _editingTrack.TvEpisode = string.Format("S{0:D2}E{1:D2}", seasonNum, epNum);
+                else if (epNum > 0)
+                    _editingTrack.TvEpisode = string.Format("E{0:D2}", epNum);
+                else
+                    _editingTrack.TvEpisode = "";
+            }
+            else
+            {
+                _editingTrack.TvShow = "";
+                _editingTrack.TvEpisode = "";
+                _editingTrack.SeasonNumber = 0;
+                _editingTrack.EpisodeNumber = 0;
+            }
 
             if (_editArtCleared)
             {
@@ -2579,6 +3059,7 @@ namespace PodFlow
                     string sourceToCopy = f;
                     string customTitle = null;
                     string customCategory = null;
+                    byte[] preservedArtBytes = null;
                     bool deleteTempAfter = false;
 
                     if (VideoConverter.IsVideoFile(f))
@@ -2588,6 +3069,9 @@ namespace PodFlow
                             failedErrors.Add(name + ": FFmpeg not found (place ffmpeg.exe in tools\\ or use Portable release ZIP).");
                             continue;
                         }
+
+                        // Preserve embedded cover art from source video before FFmpeg transcoding drops attached pics
+                        preservedArtBytes = ArtworkDbManager.ExtractEmbeddedCoverArt(f);
 
                         SetJobState(true, string.Format("Converting {0}/{1}: {2}", i + 1, total, name), "iPod H.264 Baseline L3.0", 2);
                         string outVid = System.IO.Path.Combine(tempDir, string.Format("ipod_{0}.m4v", Guid.NewGuid().ToString("N").Substring(0, 8)));
@@ -2611,7 +3095,9 @@ namespace PodFlow
 
                         sourceToCopy = outVid;
                         customTitle = System.IO.Path.GetFileNameWithoutExtension(f);
-                        customCategory = "movie";
+                        customCategory = (_activeView == "video" && !string.Equals(_activeVideoCategoryFilter, "all", StringComparison.OrdinalIgnoreCase))
+                            ? _activeVideoCategoryFilter
+                            : "movie";
                         deleteTempAfter = true;
                         addedAnyVideo = true;
                     }
@@ -2662,7 +3148,11 @@ namespace PodFlow
                                     string detail = string.Format("{0:0.1} / {1:0.1} MB", doneBytes / (1024.0 * 1024.0), totalBytes / (1024.0 * 1024.0));
                                     SetJobState(true, string.Format("Copying {0}/{1}: {2}", copyIdx + 1, total, name), detail, pct);
                                 },
-                                ct);
+                                ct,
+                                null,
+                                0,
+                                0,
+                                preservedArtBytes);
                             if (deleteTempAfter) try { File.Delete(sourceToCopy); } catch { }
                             return trk;
                         });
@@ -2722,12 +3212,61 @@ namespace PodFlow
         }
 
         // ======================= CONVERTER STUDIO ACTIONS =======================
+        private void UpdateTranscodeTvFieldsVisibility()
+        {
+            if (_transcodeTvRow == null || _transcodeCategoryCombo == null) return;
+            string cat = TrackItem.NormalizeCategoryKey((_transcodeCategoryCombo.SelectedItem ?? "Movie").ToString(), true);
+            _transcodeTvRow.Visibility = (cat == "tvshow") ? Visibility.Visible : Visibility.Collapsed;
+        }
+
+        private void OnPickTranscodeArtClicked()
+        {
+            byte[] img = PickLocalCoverImageFile();
+            if (img != null && img.Length >= 64)
+            {
+                _transcodeCustomArtBytes = img;
+                UpdateTranscodeArtPreview(img);
+            }
+        }
+
+        private void UpdateTranscodeArtPreview(byte[] imgBytes)
+        {
+            if (_transcodeArtPreviewBorder == null) return;
+            BitmapImage bmp = BytesToBitmap(imgBytes, 88);
+            if (bmp != null)
+            {
+                _transcodeArtPreviewBorder.Background = new ImageBrush(bmp) { Stretch = Stretch.UniformToFill };
+                if (_transcodeArtPlaceholder != null) _transcodeArtPlaceholder.Visibility = Visibility.Collapsed;
+                if (_transcodeArtStatusText != null) _transcodeArtStatusText.Text = "Custom cover selected";
+            }
+            else
+            {
+                _transcodeArtPreviewBorder.SetBinding(Border.BackgroundProperty, new Binding("InputBackground") { Source = _tm });
+                if (_transcodeArtPlaceholder != null) _transcodeArtPlaceholder.Visibility = Visibility.Visible;
+                if (_transcodeArtStatusText != null) _transcodeArtStatusText.Text = "Auto-captures poster frame on convert";
+            }
+        }
+
         private void SetSelectedTranscodeVideo(string filePath)
         {
             _selectedVideoPath = filePath;
             _transcodeFileText.Text = System.IO.Path.GetFileName(filePath);
             _transcodeFileText.SetBinding(TextBlock.ForegroundProperty, new Binding("AccentLightBrush") { Source = _tm });
             _transcodeTitleInput.Text = System.IO.Path.GetFileNameWithoutExtension(filePath);
+
+            // Auto-detect embedded cover art if the source video already has one
+            byte[] emb = ArtworkDbManager.ExtractEmbeddedCoverArt(filePath);
+            if (emb != null && emb.Length >= 64)
+            {
+                _transcodeCustomArtBytes = emb;
+                UpdateTranscodeArtPreview(emb);
+                if (_transcodeArtStatusText != null) _transcodeArtStatusText.Text = "Embedded cover found";
+            }
+            else
+            {
+                _transcodeCustomArtBytes = null;
+                UpdateTranscodeArtPreview(null);
+            }
         }
 
         private void OnTranscodeBrowseClicked(object sender, MouseButtonEventArgs e)
@@ -2795,7 +3334,17 @@ namespace PodFlow
                 SetJobState(true, "Copying video to iPod...", System.IO.Path.GetFileName(outputFile), 5);
                 string title = !string.IsNullOrWhiteSpace(_transcodeTitleInput.Text) ? _transcodeTitleInput.Text.Trim() : System.IO.Path.GetFileNameWithoutExtension(_selectedVideoPath);
                 string artist = !string.IsNullOrWhiteSpace(_transcodeArtistInput.Text) ? _transcodeArtistInput.Text.Trim() : "Unknown Artist";
-                string cat = (_transcodeCategoryCombo.SelectedItem ?? "Movie").ToString().ToLowerInvariant().Replace(" ", "");
+                string cat = TrackItem.NormalizeCategoryKey((_transcodeCategoryCombo.SelectedItem ?? "Movie").ToString(), true);
+                string tvShow = (cat == "tvshow" && _transcodeShowInput != null) ? _transcodeShowInput.Text.Trim() : "";
+                int seasonNum = 0, epNum = 0;
+                if (cat == "tvshow")
+                {
+                    if (_transcodeSeasonInput != null) int.TryParse(_transcodeSeasonInput.Text.Trim(), out seasonNum);
+                    if (_transcodeEpisodeInput != null) int.TryParse(_transcodeEpisodeInput.Text.Trim(), out epNum);
+                    if (string.IsNullOrWhiteSpace(tvShow)) tvShow = !artist.Equals("Unknown Artist", StringComparison.OrdinalIgnoreCase) ? artist : title;
+                }
+                string albumVal = !string.IsNullOrWhiteSpace(tvShow) ? tvShow : "Videos";
+                byte[] customArt = _transcodeCustomArtBytes;
 
                 try
                 {
@@ -2807,7 +3356,7 @@ namespace PodFlow
                             ffmpegPath,
                             title,
                             artist,
-                            "Videos",
+                            albumVal,
                             cat,
                             (doneBytes, totalBytes) =>
                             {
@@ -2815,7 +3364,11 @@ namespace PodFlow
                                 string detail = string.Format("{0:0.1} / {1:0.1} MB", doneBytes / (1024.0 * 1024.0), totalBytes / (1024.0 * 1024.0));
                                 SetJobState(true, "Copying video to iPod...", detail, pct);
                             },
-                            ct);
+                            ct,
+                            tvShow,
+                            seasonNum,
+                            epNum,
+                            customArt);
 
                         SetJobState(true, "Signing iTunesDB...", "Hash58", 96);
                         ParsedItunesDb meta;
@@ -3049,18 +3602,40 @@ namespace PodFlow
             RebuildArtworkGrid();
         }
 
+        private void OnToggleVideosOnlyArtworkClicked(object sender, RoutedEventArgs e)
+        {
+            _artworkVideosOnly = !_artworkVideosOnly;
+            UpdateArtworkFilterButtonStyle();
+            RebuildArtworkGrid();
+        }
+
         private void UpdateArtworkFilterButtonStyle()
         {
-            if (_artworkFilterMissingBtn == null) return;
-            if (_artworkMissingOnly)
+            if (_artworkFilterMissingBtn != null)
             {
-                _artworkFilterMissingBtn.SetBinding(Button.BackgroundProperty, new Binding("AccentSoftBrush") { Source = _tm });
-                _artworkFilterMissingBtn.SetBinding(Button.BorderBrushProperty, new Binding("AccentBrush") { Source = _tm });
+                if (_artworkMissingOnly)
+                {
+                    _artworkFilterMissingBtn.SetBinding(Button.BackgroundProperty, new Binding("AccentSoftBrush") { Source = _tm });
+                    _artworkFilterMissingBtn.SetBinding(Button.BorderBrushProperty, new Binding("AccentBrush") { Source = _tm });
+                }
+                else
+                {
+                    _artworkFilterMissingBtn.SetBinding(Button.BackgroundProperty, new Binding("SurfaceElevated") { Source = _tm });
+                    _artworkFilterMissingBtn.SetBinding(Button.BorderBrushProperty, new Binding("BorderBrush") { Source = _tm });
+                }
             }
-            else
+            if (_artworkFilterVideosBtn != null)
             {
-                _artworkFilterMissingBtn.SetBinding(Button.BackgroundProperty, new Binding("SurfaceElevated") { Source = _tm });
-                _artworkFilterMissingBtn.SetBinding(Button.BorderBrushProperty, new Binding("BorderBrush") { Source = _tm });
+                if (_artworkVideosOnly)
+                {
+                    _artworkFilterVideosBtn.SetBinding(Button.BackgroundProperty, new Binding("AccentSoftBrush") { Source = _tm });
+                    _artworkFilterVideosBtn.SetBinding(Button.BorderBrushProperty, new Binding("AccentBrush") { Source = _tm });
+                }
+                else
+                {
+                    _artworkFilterVideosBtn.SetBinding(Button.BackgroundProperty, new Binding("SurfaceElevated") { Source = _tm });
+                    _artworkFilterVideosBtn.SetBinding(Button.BorderBrushProperty, new Binding("BorderBrush") { Source = _tm });
+                }
             }
         }
 
@@ -3115,10 +3690,12 @@ namespace PodFlow
                 foreach (AlbumArtGroup grp in _artworkGroups)
                 {
                     if (_artworkMissingOnly && grp.HasExistingArt && !grp.HasPendingArt) continue;
+                    if (_artworkVideosOnly && !grp.IsVideoGroup) continue;
                     if (!string.IsNullOrEmpty(q))
                     {
                         bool match = (grp.AlbumTitle != null && grp.AlbumTitle.ToLowerInvariant().Contains(q)) ||
                                      (grp.ArtistName != null && grp.ArtistName.ToLowerInvariant().Contains(q)) ||
+                                     (grp.CategoryTagLabel != null && grp.CategoryTagLabel.ToLowerInvariant().Contains(q)) ||
                                      (grp.SampleSongTitle != null && grp.SampleSongTitle.ToLowerInvariant().Contains(q));
                         if (!match) continue;
                     }
@@ -3165,7 +3742,7 @@ namespace PodFlow
             coverBox.MouseLeftButtonDown += (s, e) => OpenCoverPickerForGroup(grp);
 
             Grid coverInner = new Grid();
-            Path placeholder = ModernControls.CreateVectorIcon(ModernControls.GeomMusic, 30, null, "TextMuted");
+            Path placeholder = ModernControls.CreateVectorIcon(grp.IsVideoGroup ? ModernControls.GeomVideo : ModernControls.GeomMusic, 30, null, "TextMuted");
             coverInner.Children.Add(placeholder);
 
             // Top-left pending status pill
@@ -3181,6 +3758,28 @@ namespace PodFlow
             TextBlock statusPillText = new TextBlock { FontSize = 10, FontWeight = FontWeights.Bold, Foreground = Brushes.White };
             statusPill.Child = statusPillText;
             coverInner.Children.Add(statusPill);
+
+            // Bottom-left subtle video category pill on video cards
+            if (grp.IsVideoGroup && !string.IsNullOrEmpty(grp.CategoryTagLabel))
+            {
+                Border catPill = new Border
+                {
+                    Background = new SolidColorBrush(Color.FromArgb(190, 10, 14, 22)),
+                    CornerRadius = new CornerRadius(5),
+                    Padding = new Thickness(6, 2, 6, 2),
+                    HorizontalAlignment = HorizontalAlignment.Left,
+                    VerticalAlignment = VerticalAlignment.Bottom,
+                    Margin = new Thickness(6, 0, 0, 6)
+                };
+                catPill.Child = new TextBlock
+                {
+                    Text = grp.CategoryTagLabel,
+                    FontSize = 9.5,
+                    FontWeight = FontWeights.SemiBold,
+                    Foreground = Brushes.White
+                };
+                coverInner.Children.Add(catPill);
+            }
 
             // Top-right track count pill (only when >1 song shares the album)
             if (grp.Tracks.Count > 1)
@@ -3382,13 +3981,35 @@ namespace PodFlow
             {
                 if (grp.Candidates == null || grp.Candidates.Count == 0)
                 {
-                    List<ArtworkSearchCandidate> found = await OnlineArtworkFetcher.SearchAsync(grp.ArtistName, grp.AlbumTitle, grp.SampleSongTitle);
+                    List<ArtworkSearchCandidate> found = grp.IsVideoGroup
+                        ? await OnlineArtworkFetcher.SearchVideoAsync(grp.AlbumTitle, grp.ArtistName, grp.VideoCategory)
+                        : await OnlineArtworkFetcher.SearchAsync(grp.ArtistName, grp.AlbumTitle, grp.SampleSongTitle);
                     grp.Candidates = found ?? new List<ArtworkSearchCandidate>();
                     grp.CandidateIndex = -1;
                 }
 
                 if (grp.Candidates.Count == 0)
                 {
+                    // For videos with no online poster match, automatically grab & cycle crisp video frames!
+                    if (grp.IsVideoGroup && !string.IsNullOrEmpty(grp.VideoFilePath) && File.Exists(grp.VideoFilePath))
+                    {
+                        string ffmpegPath = VideoConverter.FindFfmpeg(_appRootDir);
+                        if (!string.IsNullOrEmpty(ffmpegPath))
+                        {
+                            double[] fracs = new double[] { 0.15, 0.35, 0.55, 0.75 };
+                            double frac = fracs[grp.FrameCaptureStep % fracs.Length];
+                            grp.FrameCaptureStep++;
+                            byte[] frame = await Task.Run(() => VideoConverter.ExtractVideoThumbnailBytes(ffmpegPath, grp.VideoFilePath, grp.VideoDurationMs, frac));
+                            if (frame != null && frame.Length >= 64)
+                            {
+                                grp.PendingArtBytes = frame;
+                                grp.IsApproved = true;
+                                grp.MatchCaption = string.Format("Video Frame ({0}%)", (int)(frac * 100));
+                                ShowToast(string.Format("Captured video frame ({0}%)", (int)(frac * 100)));
+                                return;
+                            }
+                        }
+                    }
                     ShowToast("No online match - try Search or PC file");
                     return;
                 }
@@ -3430,18 +4051,19 @@ namespace PodFlow
 
             if (targets.Count == 0)
             {
-                ShowToast("All albums have art - click any cover to replace");
+                ShowToast("All albums & videos have art - click any cover to replace");
                 return;
             }
 
             _isFetchingArtwork = true;
             _jobCts = new CancellationTokenSource();
             CancellationToken ct = _jobCts.Token;
+            string ffmpegPath = VideoConverter.FindFfmpeg(_appRootDir);
 
             int total = targets.Count;
             int done = 0;
             int matched = 0;
-            SetJobState(true, "Fetching album covers...", string.Format("0 / {0}", total), 2);
+            SetJobState(true, "Fetching covers & video frames...", string.Format("0 / {0}", total), 2);
 
             try
             {
@@ -3459,7 +4081,11 @@ namespace PodFlow
                                 if (ct.IsCancellationRequested) return;
                                 Dispatcher.Invoke(() => { group.IsFetching = true; RefreshSingleArtworkCard(group); });
 
-                                List<ArtworkSearchCandidate> cands = await OnlineArtworkFetcher.SearchAsync(group.ArtistName, group.AlbumTitle, group.SampleSongTitle, ct);
+                                List<ArtworkSearchCandidate> cands = group.IsVideoGroup
+                                    ? await OnlineArtworkFetcher.SearchVideoAsync(group.AlbumTitle, group.ArtistName, group.VideoCategory, ct)
+                                    : await OnlineArtworkFetcher.SearchAsync(group.ArtistName, group.AlbumTitle, group.SampleSongTitle, ct);
+
+                                bool gotArt = false;
                                 if (cands != null && cands.Count > 0 && !ct.IsCancellationRequested)
                                 {
                                     group.Candidates = cands;
@@ -3471,6 +4097,21 @@ namespace PodFlow
                                         group.PendingArtBytes = img;
                                         group.IsApproved = true;
                                         group.MatchCaption = cands[0].DisplayLabel;
+                                        gotArt = true;
+                                        Interlocked.Increment(ref matched);
+                                    }
+                                }
+
+                                // Fallback for videos without online posters: capture a crisp video poster frame automatically!
+                                if (!gotArt && group.IsVideoGroup && !ct.IsCancellationRequested &&
+                                    !string.IsNullOrEmpty(ffmpegPath) && !string.IsNullOrEmpty(group.VideoFilePath) && File.Exists(group.VideoFilePath))
+                                {
+                                    byte[] frame = VideoConverter.ExtractVideoThumbnailBytes(ffmpegPath, group.VideoFilePath, group.VideoDurationMs, 0.15);
+                                    if (frame != null && frame.Length >= 64)
+                                    {
+                                        group.PendingArtBytes = frame;
+                                        group.IsApproved = true;
+                                        group.MatchCaption = "Video Frame";
                                         Interlocked.Increment(ref matched);
                                     }
                                 }
@@ -3485,7 +4126,7 @@ namespace PodFlow
                                     RefreshSingleArtworkCard(group);
                                     UpdateArtworkBadgeAndApplyButton();
                                 });
-                                SetJobState(true, "Fetching album covers...", string.Format("{0} / {1}  ·  {2} found", cur, total, matched), ((double)cur / total) * 100.0);
+                                SetJobState(true, "Fetching covers & video frames...", string.Format("{0} / {1}  ·  {2} found", cur, total, matched), ((double)cur / total) * 100.0);
                                 sem.Release();
                             }
                         }));
@@ -3503,7 +4144,7 @@ namespace PodFlow
                 if (matched > 0)
                     ShowToast(string.Format("Found {0} cover(s) - review & click Apply", matched));
                 else
-                    ShowToast("No online matches found - click any album to search manually");
+                    ShowToast("No online matches found - click any item to search manually");
             }
         }
 
@@ -3552,7 +4193,9 @@ namespace PodFlow
         private void OpenCoverPickerForGroup(AlbumArtGroup grp)
         {
             if (grp == null) return;
-            string q = OnlineArtworkFetcher.BuildSearchQuery(grp.ArtistName, grp.AlbumTitle, grp.SampleSongTitle);
+            string q = grp.IsVideoGroup
+                ? OnlineArtworkFetcher.CleanQueryPart(grp.AlbumTitle)
+                : OnlineArtworkFetcher.BuildSearchQuery(grp.ArtistName, grp.AlbumTitle, grp.SampleSongTitle);
             OpenCoverPicker(grp, null, string.Format("{0} - {1}", grp.AlbumTitle, grp.ArtistName), q);
         }
 
@@ -3560,9 +4203,19 @@ namespace PodFlow
         {
             _coverPickerTargetGroup = grp;
             _coverPickerTargetTrack = track;
+            _coverPickerFrameStep = 0;
             _coverPickerSubtitle.Text = subtitle ?? "";
             _coverPickerSearchBox.Text = initialQuery ?? "";
             _coverPickerResultsWrap.Children.Clear();
+
+            string vidFile = GetCoverPickerVideoPath();
+            if (_coverPickerGrabFrameBtn != null)
+            {
+                _coverPickerGrabFrameBtn.Visibility = (!string.IsNullOrEmpty(vidFile) && File.Exists(vidFile))
+                    ? Visibility.Visible
+                    : Visibility.Collapsed;
+            }
+
             _coverPickerOverlay.Visibility = Visibility.Visible;
 
             if (grp != null && grp.Candidates != null && grp.Candidates.Count > 0)
@@ -3575,7 +4228,63 @@ namespace PodFlow
             }
             else
             {
-                _coverPickerStatusText.Text = "Type an artist, album, or song name to search - or pick a file from PC.";
+                _coverPickerStatusText.Text = !string.IsNullOrEmpty(vidFile)
+                    ? "Search movie/TV posters online, click Grab Frame, or pick from PC."
+                    : "Type an artist, album, or song name to search - or pick a file from PC.";
+            }
+        }
+
+        private string GetCoverPickerVideoPath()
+        {
+            if (_coverPickerTargetGroup != null && _coverPickerTargetGroup.IsVideoGroup)
+                return _coverPickerTargetGroup.VideoFilePath;
+            if (_coverPickerTargetTrack != null && _coverPickerTargetTrack.IsVideo)
+                return _coverPickerTargetTrack.AbsolutePath;
+            return null;
+        }
+
+        private int GetCoverPickerVideoDurationMs()
+        {
+            if (_coverPickerTargetGroup != null && _coverPickerTargetGroup.IsVideoGroup)
+                return _coverPickerTargetGroup.VideoDurationMs;
+            if (_coverPickerTargetTrack != null && _coverPickerTargetTrack.IsVideo)
+                return _coverPickerTargetTrack.LengthMs;
+            return 0;
+        }
+
+        private async void OnCoverPickerGrabFrameClicked(object sender, RoutedEventArgs e)
+        {
+            string vidPath = GetCoverPickerVideoPath();
+            if (string.IsNullOrEmpty(vidPath) || !File.Exists(vidPath))
+            {
+                _coverPickerStatusText.Text = "Video file not found on iPod.";
+                return;
+            }
+
+            string ffmpegPath = VideoConverter.FindFfmpeg(_appRootDir);
+            if (string.IsNullOrEmpty(ffmpegPath))
+            {
+                _coverPickerStatusText.Text = "FFmpeg not found - cannot capture frame.";
+                return;
+            }
+
+            double[] fracs = new double[] { 0.15, 0.35, 0.55, 0.75 };
+            double frac = fracs[_coverPickerFrameStep % fracs.Length];
+            _coverPickerFrameStep++;
+
+            _coverPickerStatusText.Text = "Capturing video frame...";
+            if (_coverPickerGrabFrameBtn != null) _coverPickerGrabFrameBtn.IsEnabled = false;
+            int durMs = GetCoverPickerVideoDurationMs();
+            byte[] frame = await Task.Run(() => VideoConverter.ExtractVideoThumbnailBytes(ffmpegPath, vidPath, durMs, frac));
+            if (_coverPickerGrabFrameBtn != null) _coverPickerGrabFrameBtn.IsEnabled = true;
+
+            if (frame != null && frame.Length >= 64)
+            {
+                AssignPickedCoverBytes(frame);
+            }
+            else
+            {
+                _coverPickerStatusText.Text = "Could not capture video frame - try Search or From PC.";
             }
         }
 
@@ -3601,12 +4310,20 @@ namespace PodFlow
             _coverPickerResultsWrap.Children.Clear();
             _coverPickerStatusText.Text = "Searching online...";
 
-            List<ArtworkSearchCandidate> results = await OnlineArtworkFetcher.SearchCustomQueryAsync(query, ct);
+            bool isVideoTarget = (_coverPickerTargetGroup != null && _coverPickerTargetGroup.IsVideoGroup) ||
+                                 (_coverPickerTargetTrack != null && _coverPickerTargetTrack.IsVideo);
+            string vCat = _coverPickerTargetGroup != null
+                ? _coverPickerTargetGroup.VideoCategory
+                : (_coverPickerTargetTrack != null ? _coverPickerTargetTrack.Category : null);
+
+            List<ArtworkSearchCandidate> results = await OnlineArtworkFetcher.SearchCustomQueryAsync(query, ct, isVideoTarget, vCat);
             if (ct.IsCancellationRequested) return;
 
             if (results == null || results.Count == 0)
             {
-                _coverPickerStatusText.Text = "No results - try shorter keywords or click From PC.";
+                _coverPickerStatusText.Text = isVideoTarget
+                    ? "No results - try shorter keywords, Grab Frame, or From PC."
+                    : "No results - try shorter keywords or click From PC.";
                 return;
             }
 

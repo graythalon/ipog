@@ -232,13 +232,21 @@ namespace PodFlow.Database
                     movieFlag = r.ReadByte();
                 }
 
-                // Exact libgpod offset for mediatype is 0xD0 (208)! NEVER read offset 144 (unk144).
+                // Exact libgpod offsets: mediatype=0xD0 (208), season_nr=0xD4 (212), episode_nr=0xD8 (216)
                 uint mediaType = 1;
+                uint seasonNr = 0;
+                uint episodeNr = 0;
                 if (mhitHeaderLen >= 212 && curTrackPos + 212 <= r.BaseStream.Length)
                 {
                     r.BaseStream.Seek(curTrackPos + 208, SeekOrigin.Begin);
                     uint mt208 = r.ReadUInt32();
                     if (mt208 != 0) mediaType = mt208;
+                }
+                if (mhitHeaderLen >= 220 && curTrackPos + 220 <= r.BaseStream.Length)
+                {
+                    r.BaseStream.Seek(curTrackPos + 212, SeekOrigin.Begin);
+                    seasonNr = r.ReadUInt32();
+                    episodeNr = r.ReadUInt32();
                 }
 
                 // Exact libgpod offset for mhii_link is 0x160 (352) - required for Classic 6G/6.5G/7G artwork!
@@ -308,6 +316,9 @@ namespace PodFlow.Database
                 string genre = mhods.ContainsKey(5) && !string.IsNullOrWhiteSpace(mhods[5]) ? mhods[5] : "Music";
                 string comment = mhods.ContainsKey(8) ? mhods[8] : "";
                 string composer = mhods.ContainsKey(12) ? mhods[12] : "";
+                string tvShow = mhods.ContainsKey(19) ? mhods[19] : "";
+                string tvEpisode = mhods.ContainsKey(20) ? mhods[20] : "";
+                string tvNetwork = mhods.ContainsKey(21) ? mhods[21] : "";
                 string albumArtist = mhods.ContainsKey(22) ? mhods[22] : "";
 
                 bool isVid = movieFlag == 1 ||
@@ -319,7 +330,8 @@ namespace PodFlow.Database
                 string cat = "music";
                 if (isVid)
                 {
-                    if ((mediaType & 0x40) != 0) cat = "tvshow";
+                    if ((mediaType & 0x04) != 0) cat = "videopodcast";
+                    else if ((mediaType & 0x40) != 0) cat = "tvshow";
                     else if ((mediaType & 0x20) != 0 || (mediaType & 0x2000) != 0) cat = "musicvideo";
                     else cat = "movie";
                 }
@@ -339,6 +351,11 @@ namespace PodFlow.Database
                     Genre = genre,
                     Composer = composer,
                     Comment = comment,
+                    TvShow = tvShow,
+                    TvEpisode = tvEpisode,
+                    TvNetwork = tvNetwork,
+                    SeasonNumber = (int)seasonNr,
+                    EpisodeNumber = (int)episodeNr,
                     Year = (int)year,
                     TrackNumber = (int)(trackNum > 0 ? trackNum : 1),
                     TotalTracks = (int)(totalTracks > 0 ? totalTracks : 1),
@@ -397,9 +414,17 @@ namespace PodFlow.Database
 
                 if (mhypTotalLen < mhypHeaderLen || mhypHeaderLen < 48) break;
 
+                ushort podFlag = 0;
+                if (curPlPos + 44 <= r.BaseStream.Length)
+                {
+                    r.BaseStream.Seek(curPlPos + 42, SeekOrigin.Begin);
+                    podFlag = r.ReadUInt16();
+                }
+
                 Playlist pl = new Playlist
                 {
                     IsMaster = (plType == 1),
+                    IsPodcast = (podFlag == 1),
                     Title = (plType == 1) ? "iPod" : string.Format("Playlist {0}", p + 1)
                 };
 

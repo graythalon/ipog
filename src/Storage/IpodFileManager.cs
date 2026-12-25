@@ -7,6 +7,7 @@ using System.Collections.Generic;
 using System.Threading;
 using PodFlow.Models;
 using PodFlow.Database;
+using PodFlow.Converter;
 
 namespace PodFlow.Storage
 {
@@ -829,7 +830,8 @@ namespace PodFlow.Storage
 
         public static TrackItem CopyFileToIpodOnly(IpodDevice device, string sourceFilePath, string ffmpegPath = null,
             string customTitle = null, string customArtist = null, string customAlbum = null, string customCategory = null,
-            Action<long, long> onCopyProgress = null, CancellationToken ct = default(CancellationToken))
+            Action<long, long> onCopyProgress = null, CancellationToken ct = default(CancellationToken),
+            string customTvShow = null, int customSeason = 0, int customEpisode = 0, byte[] customArtBytes = null)
         {
             if (!File.Exists(sourceFilePath)) throw new FileNotFoundException("File not found", sourceFilePath);
 
@@ -856,7 +858,7 @@ namespace PodFlow.Storage
                          ext.Equals(".mp4", StringComparison.OrdinalIgnoreCase) ||
                          ext.Equals(".mov", StringComparison.OrdinalIgnoreCase);
 
-            // Probe tags, duration & embedded cover art on the LOCAL PC file FIRST (never hammer the iPod USB HDD right after writing!)
+            // Probe tags, duration & cover art on the LOCAL PC file FIRST (never hammer the iPod USB HDD right after writing!)
             string tagTitle, tagArtist, tagAlbum, tagGenre;
             int year, trackNum, durMs, bitrate;
             ExtractTagsAndDuration(sourceFilePath, ext, srcInfo.Length, isVid, out tagTitle, out tagArtist, out tagAlbum, out tagGenre, out year, out trackNum, out durMs, out bitrate);
@@ -873,7 +875,15 @@ namespace PodFlow.Storage
                 }
             }
 
-            byte[] embeddedArt = ArtworkDbManager.ExtractEmbeddedCoverArt(sourceFilePath);
+            byte[] embeddedArt = (customArtBytes != null && customArtBytes.Length >= 64)
+                ? customArtBytes
+                : ArtworkDbManager.ExtractEmbeddedCoverArt(sourceFilePath);
+
+            // Videos without embedded cover art automatically get a crisp poster frame captured on PC before syncing!
+            if (isVid && (embeddedArt == null || embeddedArt.Length < 64) && !string.IsNullOrEmpty(ffmpegPath))
+            {
+                embeddedArt = VideoConverter.ExtractVideoThumbnailBytes(ffmpegPath, sourceFilePath, durMs, 0.15);
+            }
 
             IpodDevice.EnsureInitialized(device.RootPath, device.MusicDirsCount);
             string musicDir = Path.Combine(device.RootPath, "iPod_Control", "Music");
@@ -892,24 +902,27 @@ namespace PodFlow.Storage
             // Gentle sequential 256KB chunked copy with single Flush(true) at end so slow iPod 1.8" HDDs never hit USB timeouts!
             CopyFileChunkedToIpod(sourceFilePath, targetPath, srcInfo.Length, onCopyProgress, ct);
 
-            string finalTitle = !string.IsNullOrWhiteSpace(customTitle) ? customTitle
+            string finalCat = TrackItem.NormalizeCategoryKey(!string.IsNullOrEmpty(customCategory) ? customCategory : (isVid ? "movie" : "music"), isVid);
+            bool finalIsVid = isVid || TrackItem.IsVideoCategoryKey(finalCat);
+            uint mediaType = TrackItem.CategoryKeyToMediaType(finalCat, finalIsVid);
+
+            string finalTitle = !string.IsNullOrWhiteSpace(customTitle) ? customTitle.Trim()
                 : (!string.IsNullOrWhiteSpace(tagTitle) ? tagTitle : Path.GetFileNameWithoutExtension(sourceFilePath));
-            string finalArtist = !string.IsNullOrWhiteSpace(customArtist) ? customArtist
-                : (!string.IsNullOrWhiteSpace(tagArtist) ? tagArtist : "Unknown Artist");
-            string finalAlbum = !string.IsNullOrWhiteSpace(customAlbum) ? customAlbum
-                : (!string.IsNullOrWhiteSpace(tagAlbum) ? tagAlbum : (isVid ? "Videos" : "Unknown Album"));
-            string finalGenre = !string.IsNullOrWhiteSpace(tagGenre) ? tagGenre : (isVid ? "Video" : "Music");
+            string finalTvShow = !string.IsNullOrWhiteSpace(customTvShow) ? customTvShow.Trim() : "";
+            string finalArtist = !string.IsNullOrWhiteSpace(customArtist) ? customArtist.Trim()
+                : (!string.IsNullOrWhiteSpace(finalTvShow) ? finalTvShow
+                : (!string.IsNullOrWhiteSpace(tagArtist) ? tagArtist : "Unknown Artist"));
+            string finalAlbum = !string.IsNullOrWhiteSpace(customAlbum) ? customAlbum.Trim()
+                : (!string.IsNullOrWhiteSpace(finalTvShow) ? finalTvShow
+                : (!string.IsNullOrWhiteSpace(tagAlbum) ? tagAlbum : (finalIsVid ? "Videos" : "Unknown Album")));
+            string finalGenre = !string.IsNullOrWhiteSpace(tagGenre) ? tagGenre : (finalIsVid ? "Video" : "Music");
+            string finalTvEp = (finalCat == "tvshow" && (customSeason > 0 || customEpisode > 0))
+                ? (customSeason > 0 && customEpisode > 0
+                    ? string.Format("S{0:D2}E{1:D2}", customSeason, customEpisode)
+                    : (customEpisode > 0 ? string.Format("E{0:D2}", customEpisode) : ""))
+                : "";
 
             string relPath = string.Format("iPod_Control\\Music\\{0}\\{1}", fFolder, targetFileName);
-
-            uint mediaType = 1u;
-            string finalCat = !string.IsNullOrEmpty(customCategory) ? customCategory : (isVid ? "movie" : "music");
-            if (isVid)
-            {
-                if (finalCat == "tvshow") mediaType = 0x40u;
-                else if (finalCat == "musicvideo") mediaType = 0x20u;
-                else mediaType = 0x02u;
-            }
 
             TrackItem newTrack = new TrackItem
             {
@@ -917,19 +930,23 @@ namespace PodFlow.Storage
                 Artist = finalArtist,
                 Album = finalAlbum,
                 Genre = finalGenre,
+                TvShow = finalTvShow,
+                TvEpisode = finalTvEp,
+                SeasonNumber = Math.Max(0, customSeason),
+                EpisodeNumber = Math.Max(0, customEpisode),
                 Year = year > 1900 ? year : DateTime.Now.Year,
                 TrackNumber = trackNum > 0 ? trackNum : 1,
                 TotalTracks = 1,
                 Size = srcInfo.Length,
-                LengthMs = durMs > 0 ? durMs : EstimateDurationMs(srcInfo.Length, isVid),
-                Bitrate = bitrate > 0 ? bitrate : (isVid ? 1500 : 192),
+                LengthMs = durMs > 0 ? durMs : EstimateDurationMs(srcInfo.Length, finalIsVid),
+                Bitrate = bitrate > 0 ? bitrate : (finalIsVid ? 1500 : 192),
                 SampleRate = sampleRate,
                 FileType = ext.TrimStart('.').ToUpperInvariant(),
                 IpodPath = relPath,
                 AbsolutePath = targetPath,
                 ExistsOnDisk = true,
                 InDatabase = true,
-                IsVideo = isVid,
+                IsVideo = finalIsVid,
                 MediaType = mediaType,
                 Category = finalCat
             };
@@ -991,8 +1008,14 @@ namespace PodFlow.Storage
                 match.Artist = updated.Artist;
                 match.Album = updated.Album;
                 match.Genre = updated.Genre;
-                match.Category = updated.Category;
-                match.IsVideo = updated.IsVideo;
+                match.Category = TrackItem.NormalizeCategoryKey(updated.Category, updated.IsVideo);
+                match.IsVideo = updated.IsVideo || TrackItem.IsVideoCategoryKey(match.Category);
+                match.MediaType = TrackItem.CategoryKeyToMediaType(match.Category, match.IsVideo);
+                match.TvShow = updated.TvShow ?? "";
+                match.TvEpisode = updated.TvEpisode ?? "";
+                match.TvNetwork = updated.TvNetwork ?? "";
+                match.SeasonNumber = Math.Max(0, updated.SeasonNumber);
+                match.EpisodeNumber = Math.Max(0, updated.EpisodeNumber);
                 if (updated.ArtworkCleared)
                 {
                     match.SetArtworkBytes(null);

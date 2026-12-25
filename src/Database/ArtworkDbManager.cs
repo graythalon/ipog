@@ -679,6 +679,8 @@ namespace PodFlow.Database
 
         private static string BuildAlbumCacheKey(TrackItem t)
         {
+            if (t.IsVideo && !string.Equals(t.Category, "tvshow", StringComparison.OrdinalIgnoreCase))
+                return null;
             if (string.IsNullOrWhiteSpace(t.Album) ||
                 t.Album.Equals("Unknown Album", StringComparison.OrdinalIgnoreCase) ||
                 t.Album.Equals("Videos", StringComparison.OrdinalIgnoreCase))

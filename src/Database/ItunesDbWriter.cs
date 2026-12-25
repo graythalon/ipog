@@ -294,6 +294,39 @@ namespace PodFlow.Database
             if (!string.IsNullOrWhiteSpace(track.Composer))
                 mhods.Add(CreateStringMhod(12, track.Composer));
 
+            string cat = TrackItem.NormalizeCategoryKey(track.Category, track.IsVideo);
+            bool isVideoTrack = track.IsVideo || TrackItem.IsVideoCategoryKey(cat);
+            uint mType = TrackItem.CategoryKeyToMediaType(cat, isVideoTrack);
+            bool isPodcast = (mType & 0x04u) != 0;
+
+            // Native iPod Classic TV Show fields: MHOD 19 (TV Show), MHOD 20 (Episode ID), MHOD 21 (Network)
+            string tvShow = !string.IsNullOrWhiteSpace(track.TvShow) ? track.TvShow.Trim() : "";
+            if (string.IsNullOrEmpty(tvShow) && cat == "tvshow")
+            {
+                if (!string.IsNullOrWhiteSpace(track.Artist) && !track.Artist.Equals("Unknown Artist", StringComparison.OrdinalIgnoreCase))
+                    tvShow = track.Artist.Trim();
+                else if (!string.IsNullOrWhiteSpace(track.Album) && !track.Album.Equals("Videos", StringComparison.OrdinalIgnoreCase) && !track.Album.Equals("Unknown Album", StringComparison.OrdinalIgnoreCase))
+                    tvShow = track.Album.Trim();
+                else
+                    tvShow = title;
+            }
+            if (!string.IsNullOrWhiteSpace(tvShow))
+                mhods.Add(CreateStringMhod(19, tvShow));
+
+            string tvEp = !string.IsNullOrWhiteSpace(track.TvEpisode) ? track.TvEpisode.Trim() : "";
+            if (string.IsNullOrEmpty(tvEp) && cat == "tvshow" && (track.SeasonNumber > 0 || track.EpisodeNumber > 0))
+            {
+                if (track.SeasonNumber > 0 && track.EpisodeNumber > 0)
+                    tvEp = string.Format("S{0:D2}E{1:D2}", track.SeasonNumber, track.EpisodeNumber);
+                else if (track.EpisodeNumber > 0)
+                    tvEp = string.Format("E{0:D2}", track.EpisodeNumber);
+            }
+            if (!string.IsNullOrWhiteSpace(tvEp))
+                mhods.Add(CreateStringMhod(20, tvEp));
+
+            if (!string.IsNullOrWhiteSpace(track.TvNetwork))
+                mhods.Add(CreateStringMhod(21, track.TvNetwork.Trim()));
+
             if (!string.IsNullOrWhiteSpace(track.AlbumArtist))
                 mhods.Add(CreateStringMhod(22, track.AlbumArtist));
 
@@ -311,20 +344,8 @@ namespace PodFlow.Database
             bool isMp3 = extUpper == "MP3";
             int sampleRate = track.SampleRate > 0 ? track.SampleRate : 44100;
             int lengthMs = track.LengthMs > 0 ? track.LengthMs : 180000;
-            int bitrate = track.Bitrate > 0 ? track.Bitrate : (track.IsVideo ? 1500 : 192);
+            int bitrate = track.Bitrate > 0 ? track.Bitrate : (isVideoTrack ? 1500 : 192);
             uint fileSize = (uint)Math.Max(0, Math.Min(uint.MaxValue, track.Size));
-
-            uint mType = 0x00000001; // Audio
-            if (track.IsVideo)
-            {
-                if (track.Category == "tvshow") mType = 0x00000040;
-                else if (track.Category == "musicvideo") mType = 0x00000020;
-                else mType = 0x00000002; // Movie
-            }
-            else if (track.Category == "podcast")
-            {
-                mType = 0x00000004;
-            }
 
             using (MemoryStream hms = new MemoryStream(header))
             using (BinaryWriter hw = new BinaryWriter(hms))
@@ -394,20 +415,22 @@ namespace PodFlow.Database
                 // +0xA4
                 hms.Seek(0xA4, SeekOrigin.Begin);
                 hw.Write(artFlag); // 0xA4 has_artwork (1 = has artwork, 2 = no artwork)
-                hw.Write((byte)0); // skip_when_shuffling
-                hw.Write((byte)(track.IsVideo ? 1 : 0)); // remember_playback_position
-                hw.Write((byte)0); // flag4
+                hw.Write((byte)((isVideoTrack || isPodcast) ? 1 : 0)); // 0xA5 skip_when_shuffling
+                hw.Write((byte)((isVideoTrack || isPodcast) ? 1 : 0)); // 0xA6 remember_playback_position
+                hw.Write((byte)(isPodcast ? 1 : 0)); // 0xA7 flag4 (1 = podcast release flag)
                 hw.Write(dbid); // dbid2 at 0xA8
 
                 // +0xB0
                 hw.Write((byte)0); // lyrics_flag
-                hw.Write((byte)(track.IsVideo ? 1 : 0)); // movie_flag at 0xB1
+                hw.Write((byte)(isVideoTrack ? 1 : 0)); // movie_flag at 0xB1
                 hw.Write((byte)0); // mark_unplayed
                 hw.Write((byte)0);
 
-                // +0xD0 (208): mediatype
+                // +0xD0 (208): mediatype, +0xD4 (212): season_nr, +0xD8 (216): episode_nr
                 hms.Seek(0xD0, SeekOrigin.Begin);
                 hw.Write(mType);
+                hw.Write((uint)Math.Max(0, track.SeasonNumber));
+                hw.Write((uint)Math.Max(0, track.EpisodeNumber));
 
                 // +0x120: album_id, id_0x24, size
                 hms.Seek(0x120, SeekOrigin.Begin);
@@ -443,7 +466,7 @@ namespace PodFlow.Database
             }
         }
 
-        private static byte[] CreateMhipWithPosMhod(uint trackId, uint posIndex)
+        private static byte[] CreateMhipWithPosMhod(uint trackId, uint posIndex, uint podGroupFlag = 0, uint podGroupId = 0, uint podGroupRef = 0)
         {
             byte[] posMhod = CreatePlaylistPosMhod(posIndex);
             uint headerLen = 76;
@@ -457,18 +480,43 @@ namespace PodFlow.Database
                 w.Write(headerLen);
                 w.Write(totalLen);
                 w.Write((uint)1); // childcount = 1 (the MHOD 100!)
-                w.Write((uint)0); // podcastgroupflag
-                w.Write((uint)0); // podcastgroupid
+                w.Write(podGroupFlag); // podcastgroupflag
+                w.Write(podGroupId);   // podcastgroupid
                 w.Write(trackId);
                 w.Write((uint)0); // timestamp
-                w.Write((uint)0); // podcastgroupref
+                w.Write(podGroupRef);  // podcastgroupref
                 ms.Seek(headerLen, SeekOrigin.Begin);
                 w.Write(posMhod);
             }
             return buf;
         }
 
-        private static byte[] CreateMhyp(Playlist pl, int index, List<TrackItem> allTracks, List<int> allTrackIds, uint nowMac)
+        private static byte[] CreatePodcastGroupHeaderMhip(string albumTitle, uint groupId)
+        {
+            byte[] titleMhod = CreateStringMhod(1, albumTitle ?? "");
+            uint headerLen = 76;
+            uint totalLen = headerLen + (uint)titleMhod.Length;
+
+            byte[] buf = new byte[totalLen];
+            using (MemoryStream ms = new MemoryStream(buf))
+            using (BinaryWriter w = new BinaryWriter(ms))
+            {
+                w.Write(Encoding.ASCII.GetBytes("mhip"));
+                w.Write(headerLen);
+                w.Write(totalLen);
+                w.Write((uint)1);     // childcount = 1 (MHOD title)
+                w.Write((uint)256);   // podcastgroupflag = 256 (group header)
+                w.Write(groupId);     // podcastgroupid
+                w.Write((uint)0);     // track_id = 0
+                w.Write((uint)0);     // timestamp
+                w.Write((uint)0);     // podcastgroupref
+                ms.Seek(headerLen, SeekOrigin.Begin);
+                w.Write(titleMhod);
+            }
+            return buf;
+        }
+
+        private static byte[] CreateMhyp(Playlist pl, int index, List<TrackItem> allTracks, List<int> allTrackIds, uint nowMac, bool groupedPodcastForMhsd3 = false)
         {
             string title = !string.IsNullOrWhiteSpace(pl.Title) ? pl.Title : (pl.IsMaster ? "iPod" : string.Format("Playlist {0}", index + 1));
 
@@ -487,9 +535,46 @@ namespace PodFlow.Database
             }
 
             List<byte[]> mhips = new List<byte[]>();
-            for (int i = 0; i < trackIds.Count; i++)
+            if (groupedPodcastForMhsd3 && pl.IsPodcast)
             {
-                mhips.Add(CreateMhipWithPosMhod((uint)trackIds[i], (uint)i));
+                Dictionary<int, TrackItem> byId = new Dictionary<int, TrackItem>();
+                foreach (TrackItem tr in allTracks) byId[tr.Id] = tr;
+
+                Dictionary<string, List<TrackItem>> groups = new Dictionary<string, List<TrackItem>>(StringComparer.OrdinalIgnoreCase);
+                List<string> groupOrder = new List<string>();
+                foreach (int tid in trackIds)
+                {
+                    TrackItem tr;
+                    if (!byId.TryGetValue(tid, out tr)) continue;
+                    string alb = !string.IsNullOrWhiteSpace(tr.Album) ? tr.Album.Trim() : "Podcasts";
+                    List<TrackItem> list;
+                    if (!groups.TryGetValue(alb, out list))
+                    {
+                        list = new List<TrackItem>();
+                        groups[alb] = list;
+                        groupOrder.Add(alb);
+                    }
+                    list.Add(tr);
+                }
+
+                uint nextGroupId = (uint)(FIRST_IPOD_ID + allTracks.Count + 100);
+                foreach (string alb in groupOrder)
+                {
+                    uint gid = nextGroupId++;
+                    mhips.Add(CreatePodcastGroupHeaderMhip(alb, gid));
+                    foreach (TrackItem tr in groups[alb])
+                    {
+                        uint mhipId = nextGroupId++;
+                        mhips.Add(CreateMhipWithPosMhod((uint)tr.Id, mhipId, 0, mhipId, gid));
+                    }
+                }
+            }
+            else
+            {
+                for (int i = 0; i < trackIds.Count; i++)
+                {
+                    mhips.Add(CreateMhipWithPosMhod((uint)trackIds[i], (uint)i));
+                }
             }
 
             uint mhodsLen = 0;
@@ -519,7 +604,7 @@ namespace PodFlow.Database
                 w.Write(plId);
                 w.Write((uint)0);
                 w.Write((ushort)1); // string mhod count
-                w.Write((ushort)0); // podcast flag
+                w.Write((ushort)(pl.IsPodcast ? 1 : 0)); // podcast flag
                 w.Write((uint)1);   // sort order = manual
             }
 
@@ -672,12 +757,12 @@ namespace PodFlow.Database
             return mhli;
         }
 
-        private static byte[] BuildMhlp(List<Playlist> playlists, List<TrackItem> allTracks, List<int> allIds, uint nowMac)
+        private static byte[] BuildMhlp(List<Playlist> playlists, List<TrackItem> allTracks, List<int> allIds, uint nowMac, bool forMhsd3 = false)
         {
             List<byte[]> mhypBuffers = new List<byte[]>();
             for (int i = 0; i < playlists.Count; i++)
             {
-                mhypBuffers.Add(CreateMhyp(playlists[i], i, allTracks, allIds, nowMac));
+                mhypBuffers.Add(CreateMhyp(playlists[i], i, allTracks, allIds, nowMac, forMhsd3));
             }
 
             uint mhypLen = 0;
@@ -794,6 +879,7 @@ namespace PodFlow.Database
                         if (!string.IsNullOrWhiteSpace(pl.Title)) masterName = pl.Title;
                         continue;
                     }
+                    if (pl.IsPodcast) continue; // Rebuilt cleanly below from current podcast & video podcast tracks
                     Playlist remapped = new Playlist(pl.Title, false);
                     foreach (int oldId in pl.TrackIds)
                     {
@@ -805,9 +891,21 @@ namespace PodFlow.Database
             }
             finalPlaylists.Insert(0, new Playlist(masterName, true) { TrackIds = allIds });
 
-            byte[] mhlpBuf = BuildMhlp(finalPlaylists, tracks, allIds, nowMac);
-            byte[] mhsd3 = WrapMhsd(3, mhlpBuf); // Podcast-view playlists
-            byte[] mhsd2 = WrapMhsd(2, mhlpBuf); // Standard playlists
+            // Automatically include a libgpod-compliant "Podcasts" playlist when any audio/video podcasts exist
+            List<int> podcastIds = new List<int>();
+            foreach (TrackItem tr in tracks)
+            {
+                uint mt = TrackItem.CategoryKeyToMediaType(tr.Category, tr.IsVideo);
+                if ((mt & 0x04u) != 0) podcastIds.Add(tr.Id);
+            }
+            if (podcastIds.Count > 0)
+            {
+                Playlist podPl = new Playlist("Podcasts", false) { IsPodcast = true, TrackIds = podcastIds };
+                finalPlaylists.Add(podPl);
+            }
+
+            byte[] mhsd3 = WrapMhsd(3, BuildMhlp(finalPlaylists, tracks, allIds, nowMac, true));  // Podcast-view playlists
+            byte[] mhsd2 = WrapMhsd(2, BuildMhlp(finalPlaylists, tracks, allIds, nowMac, false)); // Standard playlists
             byte[] mhsd4 = WrapMhsd(4, BuildMhla(albumList)); // Albums
             byte[] mhsd8 = WrapMhsd(8, BuildMhli(artistList)); // Artists
             byte[] mhsd6 = WrapMhsd(6, CreateEmptyMhlt());
