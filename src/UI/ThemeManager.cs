@@ -3,7 +3,7 @@ using System.IO;
 using System.ComponentModel;
 using System.Windows.Media;
 
-namespace PodFlow.UI
+namespace Weepogs.UI
 {
     public class ThemeManager : INotifyPropertyChanged
     {
@@ -77,7 +77,7 @@ namespace PodFlow.UI
         {
             try
             {
-                string dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "PodFlow");
+                string dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "weepogs");
                 return Path.Combine(dir, "prefs.txt");
             }
             catch { return null; }
@@ -88,6 +88,11 @@ namespace PodFlow.UI
             try
             {
                 string p = GetPrefsPath();
+                if (string.IsNullOrEmpty(p) || !File.Exists(p))
+                {
+                    string legacy = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "PodFlow", "prefs.txt");
+                    if (File.Exists(legacy)) p = legacy;
+                }
                 if (!string.IsNullOrEmpty(p) && File.Exists(p))
                 {
                     string[] lines = File.ReadAllLines(p);
@@ -174,7 +179,7 @@ namespace PodFlow.UI
                     AccentLightBrush = CreateBrush("#FBBF24");
                     AccentDarkBrush = CreateBrush("#D97706");
                     break;
-                default: // Sky Cyan-Blue matching PodFlow icon
+                default: // Sky Cyan-Blue matching weepogs icon
                     accentColor = (Color)ColorConverter.ConvertFromString("#0EA5E9");
                     AccentBrush = CreateBrush("#0EA5E9");
                     AccentLightBrush = CreateBrush("#38BDF8");

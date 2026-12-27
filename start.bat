@@ -1,14 +1,14 @@
 @echo off
-title PodFlow - iPod Media & Video Suite
+title weepogs - iPod Media & Video Suite
 cd /d "%~dp0"
 
-if not exist "PodFlow.exe" (
+if not exist "weepogs.exe" (
     echo [INFO] First time launch: Compiling native Windows executable...
     call build.bat
 )
 
-if exist "PodFlow.exe" (
-    start "" "PodFlow.exe"
+if exist "weepogs.exe" (
+    start "" "weepogs.exe"
     exit /b 0
 )
 

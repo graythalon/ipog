@@ -2,7 +2,7 @@ using System;
 using System.IO;
 using System.Windows.Media.Imaging;
 
-namespace PodFlow.Models
+namespace Weepogs.Models
 {
     public class TrackItem
     {

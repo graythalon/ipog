@@ -11,7 +11,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using System.Web.Script.Serialization;
 
-namespace PodFlow.Storage
+namespace Weepogs.Storage
 {
     public class ArtworkSearchCandidate
     {
@@ -398,7 +398,7 @@ namespace PodFlow.Storage
                     req.Method = "GET";
                     req.Timeout = timeoutMs;
                     req.ReadWriteTimeout = timeoutMs;
-                    req.UserAgent = "PodFlow/2.0 (Windows)";
+                    req.UserAgent = "weepogs/1.0 (Windows)";
                     req.AutomaticDecompression = DecompressionMethods.GZip | DecompressionMethods.Deflate;
 
                     using (HttpWebResponse resp = (HttpWebResponse)req.GetResponse())
@@ -424,7 +424,7 @@ namespace PodFlow.Storage
                     req.Method = "GET";
                     req.Timeout = 10000;
                     req.ReadWriteTimeout = 10000;
-                    req.UserAgent = "PodFlow/2.0 (Windows)";
+                    req.UserAgent = "weepogs/1.0 (Windows)";
 
                     using (HttpWebResponse resp = (HttpWebResponse)req.GetResponse())
                     using (Stream s = resp.GetResponseStream())

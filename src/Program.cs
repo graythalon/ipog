@@ -1,7 +1,7 @@
 using System;
 using System.Windows;
 
-namespace PodFlow
+namespace Weepogs
 {
     public class Program
     {
@@ -16,7 +16,7 @@ namespace PodFlow
             }
             catch (Exception ex)
             {
-                MessageBox.Show("Fatal error occurred: " + ex.Message, "PodFlow Error", MessageBoxButton.OK, MessageBoxImage.Error);
+                MessageBox.Show("Fatal error occurred: " + ex.Message, "weepogs Error", MessageBoxButton.OK, MessageBoxImage.Error);
             }
         }
     }

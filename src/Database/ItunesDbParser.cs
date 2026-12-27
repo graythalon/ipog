@@ -3,9 +3,9 @@ using System.IO;
 using System.IO.Compression;
 using System.Text;
 using System.Collections.Generic;
-using PodFlow.Models;
+using Weepogs.Models;
 
-namespace PodFlow.Database
+namespace Weepogs.Database
 {
     public class ParsedItunesDb
     {

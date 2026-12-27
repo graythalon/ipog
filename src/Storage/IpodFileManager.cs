@@ -5,11 +5,11 @@ using System.Text;
 using System.Text.RegularExpressions;
 using System.Collections.Generic;
 using System.Threading;
-using PodFlow.Models;
-using PodFlow.Database;
-using PodFlow.Converter;
+using Weepogs.Models;
+using Weepogs.Database;
+using Weepogs.Converter;
 
-namespace PodFlow.Storage
+namespace Weepogs.Storage
 {
     public class IpodRawFileEntry
     {
@@ -681,12 +681,13 @@ namespace PodFlow.Storage
             if (!Directory.Exists(itunesDir)) Directory.CreateDirectory(itunesDir);
 
             string itunesDbPath = Path.Combine(itunesDir, "iTunesDB");
-            string origBackupPath = Path.Combine(itunesDir, "iTunesDB.podflow_orig");
+            string origBackupPath = Path.Combine(itunesDir, "iTunesDB.weepogs_orig");
+            string legacyBackupPath = Path.Combine(itunesDir, "iTunesDB.podflow_orig");
 
             // Immutable original backup - NEVER overwritten once created!
             if (File.Exists(itunesDbPath))
             {
-                if (!File.Exists(origBackupPath))
+                if (!File.Exists(origBackupPath) && !File.Exists(legacyBackupPath))
                 {
                     try { File.Copy(itunesDbPath, origBackupPath, false); } catch { }
                 }
@@ -694,7 +695,7 @@ namespace PodFlow.Storage
                 // Rolling timestamped backup (keep last 5)
                 try
                 {
-                    string bakDir = Path.Combine(itunesDir, "PodFlow_Backups");
+                    string bakDir = Path.Combine(itunesDir, "Weepogs_Backups");
                     Directory.CreateDirectory(bakDir);
                     string stamp = Path.Combine(bakDir, string.Format("iTunesDB_{0}.bak", DateTime.Now.ToString("yyyyMMdd_HHmmss")));
                     File.Copy(itunesDbPath, stamp, true);
@@ -752,7 +753,7 @@ namespace PodFlow.Storage
             byte[] dbBytes = ItunesDbWriter.Generate(tracks, existingMeta.Playlists, guid, existingMeta);
 
             // Durable atomic write with large buffer + single Flush(true) (avoids SCSI FUA stalls on iPod HDDs!)
-            string tmpPath = itunesDbPath + ".podflow_tmp";
+            string tmpPath = itunesDbPath + ".weepogs_tmp";
             using (FileStream fs = new FileStream(tmpPath, FileMode.Create, FileAccess.Write, FileShare.None, 262144))
             {
                 fs.Write(dbBytes, 0, dbBytes.Length);
@@ -774,20 +775,30 @@ namespace PodFlow.Storage
         {
             if (string.IsNullOrEmpty(ipodRoot)) return null;
             string itunesDir = Path.Combine(ipodRoot, "iPod_Control", "iTunes");
-            string orig = Path.Combine(itunesDir, "iTunesDB.podflow_orig");
+            string orig = Path.Combine(itunesDir, "iTunesDB.weepogs_orig");
             if (File.Exists(orig)) return orig;
+
+            string legacyOrig = Path.Combine(itunesDir, "iTunesDB.podflow_orig");
+            if (File.Exists(legacyOrig)) return legacyOrig;
 
             string bak = Path.Combine(itunesDir, "iTunesDB.bak");
             if (File.Exists(bak)) return bak;
 
-            string bakDir = Path.Combine(itunesDir, "PodFlow_Backups");
-            if (Directory.Exists(bakDir))
+            string[] bakDirs = new string[]
             {
-                string[] baks = Directory.GetFiles(bakDir, "iTunesDB_*.bak");
-                if (baks.Length > 0)
+                Path.Combine(itunesDir, "Weepogs_Backups"),
+                Path.Combine(itunesDir, "PodFlow_Backups")
+            };
+            foreach (string bakDir in bakDirs)
+            {
+                if (Directory.Exists(bakDir))
                 {
-                    Array.Sort(baks, StringComparer.OrdinalIgnoreCase);
-                    return baks[baks.Length - 1];
+                    string[] baks = Directory.GetFiles(bakDir, "iTunesDB_*.bak");
+                    if (baks.Length > 0)
+                    {
+                        Array.Sort(baks, StringComparer.OrdinalIgnoreCase);
+                        return baks[baks.Length - 1];
+                    }
                 }
             }
             return null;
@@ -801,9 +812,11 @@ namespace PodFlow.Storage
             string itunesDbPath = Path.Combine(ipodRoot, "iPod_Control", "iTunes", "iTunesDB");
             File.Copy(restoredFrom, itunesDbPath, true);
 
-            // Also restore original ArtworkDB backup if present
-            string artOrig = Path.Combine(ipodRoot, "iPod_Control", "Artwork", "ArtworkDB.podflow_orig");
-            string artDb = Path.Combine(ipodRoot, "iPod_Control", "Artwork", "ArtworkDB");
+            // Also restore original ArtworkDB backup if present (supports both weepogs & legacy backups)
+            string artDir = Path.Combine(ipodRoot, "iPod_Control", "Artwork");
+            string artDb = Path.Combine(artDir, "ArtworkDB");
+            string artOrig = Path.Combine(artDir, "ArtworkDB.weepogs_orig");
+            if (!File.Exists(artOrig)) artOrig = Path.Combine(artDir, "ArtworkDB.podflow_orig");
             if (File.Exists(artOrig))
             {
                 try { File.Copy(artOrig, artDb, true); } catch { }

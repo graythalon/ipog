@@ -1,8 +1,8 @@
 <div align="center">
 
-<img src="assets/podflow.png" alt="PodFlow Icon" width="96" height="96" />
+<img src="assets/weepogs.png" alt="weepogs Icon" width="96" height="96" />
 
-# PodFlow
+# weepogs
 
 **A fast, modern, 100% native Windows freeware manager for Apple iPod Classic, Video, Nano, and Mini - zero iTunes required.**
 
@@ -13,7 +13,7 @@
 
 <br />
 
-<img src="docs/images/01-music-library-dark.png" alt="PodFlow Music Library" width="900" />
+<img src="docs/images/01-music-library-dark.png" alt="weepogs Music Library" width="900" />
 
 </div>
 
@@ -21,12 +21,12 @@
 
 ## Features
 
-- **100% Native Windows Desktop App** - Compiled directly to a lightweight native C# / WPF executable (`~550 KB`, `.NET Framework 4.8`, built into Windows 10/11). No Electron, no browser wrapper, no Apple iTunes installation required.
+- **100% Native Windows Desktop App** - Compiled directly to a lightweight native C# / WPF executable (`~590 KB`, `.NET Framework 4.8`, built into Windows 10/11). No Electron, no browser wrapper, no Apple iTunes installation required.
 - **Full iPod Classic 6G / 6.5G / 7G Support (Hash58)** - Auto-detects your iPod's 16-character FireWire GUID directly from Windows USB hardware descriptors / `SysInfoExtended` and cryptographically signs `iTunesDB` with **Hash58** so Classic 6G/6.5G/7G and Nano 3G/4G never show *"0 Songs"*.
 - **Native `ArtworkDB` + RGB565 `.ithmb` Cover Engine** - Reads, preserves, and writes real iPod Classic artwork databases (`56×56`, `128×128`, `320×320` RGB565LE thumbnails) for both music and videos with sparse deduplication, automatic MP3 (`APIC`) / M4A (`covr`) extraction, and automatic video poster frame capture.
 - **One-Click Online Album & Video Art Fetch with Verification** - Automatically pulls high-resolution music covers plus Movie, TV Show, Music Video, and Podcast posters from Apple iTunes & Deezer (zero API keys needed), falls back to crisp video frame capture for personal clips, and lets you review, approve, skip, cycle matches, grab video frames, search manually, or pick local images **before** writing anything to your iPod.
 - **Hardware-Safe iPod Video Converter & Category Manager** - Converts any `.mp4`, `.mkv`, `.avi`, `.mov`, `.webm`, `.wmv`, or `.flv` into guaranteed iPod-compatible **H.264 Constrained Baseline Level 3.0** (`-f ipod` M4V with Apple UUID atom, `0` B-frames, `1` ref frame, `yuv420p`, `faststart`, AAC-LC stereo), auto-captures cover art, and organizes videos into native iPod **Movies**, **TV Shows** (Show Name, Season #, Episode #), **Music Videos**, and **Video Podcasts**.
-- **Safe Atomic Writes, Immutable Backups & Real Safe Eject** - Creates a permanent `iTunesDB.podflow_orig` & `ArtworkDB.podflow_orig` backup before its first write, keeps 5 rolling snapshots, streams large files in gentle 256 KB chunks with a clean `Flush(true)` for 1.8" iPod hard drives, and verifies volume lock/dismount before ejecting.
+- **Safe Atomic Writes, Immutable Backups & Real Safe Eject** - Creates a permanent `iTunesDB.weepogs_orig` & `ArtworkDB.weepogs_orig` backup before its first write, keeps 5 rolling snapshots, streams large files in gentle 256 KB chunks with a clean `Flush(true)` for 1.8" iPod hard drives, and verifies volume lock/dismount before ejecting.
 - **6 Built-In Themes & 6 Accents** - Dark, Light, OLED Black, Classic Silver, U2 Edition, and Forest, paired with 6 accent colors.
 
 ---
@@ -35,11 +35,11 @@
 
 1. Go to the [**Latest Release**](https://github.com/graythalon/ipog/releases/latest) page.
 2. Download one of the two packages:
-   - **`PodFlow-v1.0.2-Windows-Portable.zip` (Recommended)** - Includes `PodFlow.exe` + bundled `tools\ffmpeg.exe` for instant video & FLAC/OGG audio conversion. Extract the ZIP and double-click `PodFlow.exe`.
-   - **`PodFlow.exe` (Standalone, ~550 KB)** - Lightweight standalone binary if you only manage MP3/M4A music & album art (or already have `ffmpeg` in your Windows `PATH`).
-3. Plug in your iPod via USB - PodFlow detects it automatically.
+   - **`weepogs-v1.0.3-Windows-Portable.zip` (Recommended)** - Includes `weepogs.exe` + bundled `tools\ffmpeg.exe` for instant video & FLAC/OGG audio conversion. Extract the ZIP and double-click `weepogs.exe`.
+   - **`weepogs.exe` (Standalone, ~590 KB)** - Lightweight standalone binary if you only manage MP3/M4A music & album art (or already have `ffmpeg` in your Windows `PATH`).
+3. Plug in your iPod via USB - weepogs detects it automatically.
 
-> **Note on Windows SmartScreen**: Because PodFlow is free open-source software without a paid code-signing certificate, Windows SmartScreen may show *"Windows protected your PC"* on first launch. Click **More info → Run anyway**, or build directly from source in 2 seconds using [`build.bat`](build.bat).
+> **Note on Windows SmartScreen**: Because weepogs is free open-source software without a paid code-signing certificate, Windows SmartScreen may show *"Windows protected your PC"* on first launch. Click **More info → Run anyway**, or build directly from source in 2 seconds using [`build.bat`](build.bat).
 
 ---
 
@@ -47,7 +47,7 @@
 
 ### 1. Connect Your iPod & Browse Music
 
-Plug in your iPod via USB (make sure **Disk Use** is enabled). PodFlow automatically detects your drive letter, reads your model and storage usage, verifies your FireWire GUID (green dot = Hash58 ready), and loads your full music library with cover thumbnails and real `Fxx/XXXX.mp3` file paths.
+Plug in your iPod via USB (make sure **Disk Use** is enabled). weepogs automatically detects your drive letter, reads your model and storage usage, verifies your FireWire GUID (green dot = Hash58 ready), and loads your full music library with cover thumbnails and real `Fxx/XXXX.mp3` file paths.
 
 - **Add music**: Click **`+ Add Music`** or **drag and drop** `.mp3`, `.m4a`, `.wav`, `.aac`, `.flac`, or `.ogg` files anywhere onto the window. FLAC/OGG files are auto-converted to iPod-native AAC.
 - **Play directly from your iPod**: Double-click any song or click the blue play button to preview using the persistent bottom player.
@@ -62,9 +62,9 @@ Plug in your iPod via USB (make sure **Disk Use** is enabled). PodFlow automatic
 
 ### 2. Fetch, Verify & Customize Album & Video Art
 
-Open the **Artwork** tab in the left sidebar. PodFlow groups your songs by album and your videos by movie / TV series / music video / video podcast (showing items missing art first, with a **`Videos`** filter pill) and automatically preserves or recovers existing covers.
+Open the **Artwork** tab in the left sidebar. weepogs groups your songs by album and your videos by movie / TV series / music video / video podcast (showing items missing art first, with a **`Videos`** filter pill) and automatically preserves or recovers existing covers.
 
-1. Click **`Fetch Missing`** (top-right) to pull music covers and Movie/TV/Music Video posters online - for personal videos without an online poster, PodFlow automatically captures a crisp frame from the video.
+1. Click **`Fetch Missing`** (top-right) to pull music covers and Movie/TV/Music Video posters online - for personal videos without an online poster, weepogs automatically captures a crisp frame from the video.
 2. **Verify before saving** - nothing is written to your iPod until you click **Apply**:
    - **Green border (`Ready`)**: Approved cover queued to save.
    - **Amber border (`Skipped`)**: Ignored cover that will not be written.
@@ -114,9 +114,9 @@ Click the **pencil icon** on any song or video to open **Edit Track**. You can u
 
 ### 5. Convert & Transfer Videos for iPod Classic
 
-iPod Classic hardware cannot play modern 1080p/4K, MKV, or High-Profile H.264 videos. PodFlow handles conversion and cover art automatically:
+iPod Classic hardware cannot play modern 1080p/4K, MKV, or High-Profile H.264 videos. weepogs handles conversion and cover art automatically:
 
-- **Quick way**: Drag and drop any video onto PodFlow, or click **`+ Add Video`** in the **Videos** tab. PodFlow converts it to hardware-safe iPod M4V and automatically captures a crisp poster frame (or preserves embedded cover art).
+- **Quick way**: Drag and drop any video onto weepogs, or click **`+ Add Video`** in the **Videos** tab. weepogs converts it to hardware-safe iPod M4V and automatically captures a crisp poster frame (or preserves embedded cover art).
 - **Full control**: Open the **Convert** tab, drop or click to select a video, pick a preset, choose its iPod **Category** (`Movie`, `TV Show`, `Music Video`, or `Video Podcast` - with **Show Name**, **Season**, and **Episode** for TV Shows), and optionally pick a custom cover image:
   - `iPod Classic · 640×480 H.264 (Best)` - Crisp TV-out & Classic 5.5G/6G/7G quality
   - `iPod Classic · 640×360 Widescreen` - 16:9 movies with zero distortion
@@ -136,7 +136,7 @@ Click **`Repair`** in the top-left device card at any time to open **Database & 
 
 - **Hash58 Status**: Shows whether your iPod Classic / Nano FireWire GUID was detected automatically (or lets you type/paste your 16-hex-character USB serial manually if ever needed).
 - **`Rebuild Database`**: Scans every audio/video file inside `iPod_Control\Music`, preserves existing tags & artwork, and rebuilds a fresh, Hash58-signed `iTunesDB` + `ArtworkDB` - ideal if your iPod ever shows *"0 Songs"* while storage is full.
-- **`Restore Backup`**: Restores your untouched original `iTunesDB.podflow_orig` (and `ArtworkDB.podflow_orig`) in one click.
+- **`Restore Backup`**: Restores your untouched original `iTunesDB.weepogs_orig` (and `ArtworkDB.weepogs_orig`) in one click.
 - **Safe Eject**: Always click the **⏏** eject icon in the device card (or Windows Safely Remove Hardware) before unplugging your iPod.
 
 You can also switch between **Light / Dark** via the top-right sun/moon icon, or pick any of the **6 themes & 6 accent swatches** at the bottom-left of the sidebar.
@@ -171,7 +171,7 @@ cd ipog
 build.bat
 ```
 
-This compiles `PodFlow.exe` in ~2 seconds. For video transcoding when running from source, place `ffmpeg.exe` inside `tools\ffmpeg.exe` (or ensure `ffmpeg` is on your Windows `PATH`).
+This compiles `weepogs.exe` in ~2 seconds. For video transcoding when running from source, place `ffmpeg.exe` inside `tools\ffmpeg.exe` (or ensure `ffmpeg` is on your Windows `PATH`).
 
 ### Project Layout
 
@@ -204,7 +204,7 @@ ipog/
 │       └── ModernControls.cs     # Custom Fluent WPF templates, scrollbars, sliders, icons
 ├── build.bat                     # One-click native .NET 4.8 compiler script
 ├── start.bat                     # Quick launcher
-├── PodFlow.csproj                # MSBuild / Visual Studio project file
+├── weepogs.csproj                # MSBuild / Visual Studio project file
 ├── LICENSE                       # MIT License
 └── THIRD_PARTY_NOTICES.md        # BSD 3-Clause Hash58 & FFmpeg notices
 ```

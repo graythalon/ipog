@@ -7,9 +7,9 @@ using System.Drawing.Drawing2D;
 using System.Drawing.Imaging;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
-using PodFlow.Models;
+using Weepogs.Models;
 
-namespace PodFlow.Database
+namespace Weepogs.Database
 {
     public class ArtworkFormatSpec
     {
@@ -494,13 +494,14 @@ namespace PodFlow.Database
             // Also cache embedded art by album key to speed up extraction across large libraries
             Dictionary<string, byte[]> embeddedByAlbum = new Dictionary<string, byte[]>(StringComparer.OrdinalIgnoreCase);
 
-            // RECOVERY PASS: Only if ArtworkDB has NOT been rewritten by PodFlow yet (i.e. ArtworkDB still holds
-            // original iTunes image IDs) AND the current iTunesDB lost ALL MhiiLinks (from an earlier sync before
-            // ArtworkDB support), recover original MhiiLink + DbId from iTunesDB.podflow_orig / iTunesDB.bak!
+            // RECOVERY PASS: Only if ArtworkDB has NOT been rewritten yet (i.e. ArtworkDB still holds
+            // original iTunes image IDs) AND the current iTunesDB lost ALL MhiiLinks,
+            // recover original MhiiLink + DbId from iTunesDB.weepogs_orig / iTunesDB.podflow_orig / iTunesDB.bak!
             Dictionary<string, TrackItem> origByPath = null;
             Dictionary<string, TrackItem> origByFileName = null;
-            string artOrigBak = string.IsNullOrEmpty(ipodRoot) ? "" : Path.Combine(ipodRoot, "iPod_Control", "Artwork", "ArtworkDB.podflow_orig");
-            if (artEntries.Count > 0 && !File.Exists(artOrigBak))
+            string artOrigBak = string.IsNullOrEmpty(ipodRoot) ? "" : Path.Combine(ipodRoot, "iPod_Control", "Artwork", "ArtworkDB.weepogs_orig");
+            string artLegacyBak = string.IsNullOrEmpty(ipodRoot) ? "" : Path.Combine(ipodRoot, "iPod_Control", "Artwork", "ArtworkDB.podflow_orig");
+            if (artEntries.Count > 0 && !File.Exists(artOrigBak) && !File.Exists(artLegacyBak))
             {
                 bool anyCurrentLink = false;
                 foreach (TrackItem t in tracks)
@@ -633,6 +634,7 @@ namespace PodFlow.Database
             string itunesDir = Path.Combine(ipodRoot, "iPod_Control", "iTunes");
             string[] candidates = new string[]
             {
+                Path.Combine(itunesDir, "iTunesDB.weepogs_orig"),
                 Path.Combine(itunesDir, "iTunesDB.podflow_orig"),
                 Path.Combine(itunesDir, "iTunesDB.bak")
             };
@@ -919,7 +921,7 @@ namespace PodFlow.Database
                 CloseCurrentStream();
                 FileIndex = idx;
                 string finalPath = Path.Combine(ArtworkDir, string.Format("F{0}_{1}.ithmb", Spec.FormatId, FileIndex));
-                string tmpPath = finalPath + ".podflow_tmp";
+                string tmpPath = finalPath + ".weepogs_tmp";
                 // Use normal large sequential buffer + single Flush(true) on close (avoid WriteThrough SCSI FUA stalls on iPod HDDs!)
                 Stream = new FileStream(tmpPath, FileMode.Create, FileAccess.Write, FileShare.None, 262144);
                 CreatedTempPaths.Add(tmpPath);
@@ -1049,10 +1051,11 @@ namespace PodFlow.Database
             string artworkDir = Path.Combine(device.RootPath, "iPod_Control", "Artwork");
             if (!Directory.Exists(artworkDir)) Directory.CreateDirectory(artworkDir);
 
-            // Backup original ArtworkDB once if not backed up yet
+            // Backup original ArtworkDB once if not backed up yet (preserve legacy backup if present)
             string artDbPath = Path.Combine(artworkDir, "ArtworkDB");
-            string origArtBak = Path.Combine(artworkDir, "ArtworkDB.podflow_orig");
-            if (File.Exists(artDbPath) && !File.Exists(origArtBak))
+            string origArtBak = Path.Combine(artworkDir, "ArtworkDB.weepogs_orig");
+            string legacyArtBak = Path.Combine(artworkDir, "ArtworkDB.podflow_orig");
+            if (File.Exists(artDbPath) && !File.Exists(origArtBak) && !File.Exists(legacyArtBak))
             {
                 try { File.Copy(artDbPath, origArtBak, false); } catch { }
             }
@@ -1060,7 +1063,7 @@ namespace PodFlow.Database
             List<ArtworkFormatSpec> formats = GetFormatsForDevice(device);
             bool sparse = DeviceSupportsSparseArtwork(device);
 
-            // 1. Write all .ithmb RGB565LE thumbnail files to durable .podflow_tmp files FIRST (with Flush(true))
+            // 1. Write all .ithmb RGB565LE thumbnail files to durable .weepogs_tmp files FIRST (with Flush(true))
             // so a mid-write USB disconnect NEVER wipes existing .ithmb files or leaves truncated data!
             List<IthmbFileState> writers = new List<IthmbFileState>();
             bool writeSucceeded = false;
@@ -1169,7 +1172,7 @@ namespace PodFlow.Database
             byte[] artDbBytes = AssembleArtworkDbBytes(mhiiBuffers, formats, nextId);
 
             // Durable write of ArtworkDB.tmp with single Flush(true) BEFORE committing .ithmb & ArtworkDB
-            string tmpPath = artDbPath + ".podflow_tmp";
+            string tmpPath = artDbPath + ".weepogs_tmp";
             using (FileStream fs = new FileStream(tmpPath, FileMode.Create, FileAccess.Write, FileShare.None, 262144))
             {
                 fs.Write(artDbBytes, 0, artDbBytes.Length);

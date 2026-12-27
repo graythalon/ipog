@@ -12,7 +12,7 @@ using System.Windows.Media.Imaging;
 using System.Windows.Shapes;
 using Path = System.Windows.Shapes.Path;
 
-namespace PodFlow.UI
+namespace Weepogs.UI
 {
     public static class ModernControls
     {
@@ -51,7 +51,7 @@ namespace PodFlow.UI
             {
                 // 1. Try embedded assembly resource first
                 Assembly asm = Assembly.GetExecutingAssembly();
-                using (Stream s = asm.GetManifestResourceStream("podflow.png"))
+                using (Stream s = asm.GetManifestResourceStream("weepogs.png"))
                 {
                     if (s != null)
                     {
@@ -66,7 +66,7 @@ namespace PodFlow.UI
                 }
 
                 // 2. Fallback to file next to executable
-                string filePath = System.IO.Path.Combine(appRootDir, "assets", "podflow.png");
+                string filePath = System.IO.Path.Combine(appRootDir, "assets", "weepogs.png");
                 if (File.Exists(filePath))
                 {
                     BitmapImage img = new BitmapImage();

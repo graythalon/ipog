@@ -4,9 +4,9 @@ using System.Diagnostics;
 using System.Globalization;
 using System.Text.RegularExpressions;
 using System.Threading.Tasks;
-using PodFlow.Storage;
+using Weepogs.Storage;
 
-namespace PodFlow.Converter
+namespace Weepogs.Converter
 {
     public class ConversionProgressEventArgs : EventArgs
     {
@@ -107,7 +107,7 @@ namespace PodFlow.Converter
 
         private static byte[] RunFrameCaptureOnce(string ffmpegPath, string videoFilePath, double seekSec)
         {
-            string tmpJpg = Path.Combine(Path.GetTempPath(), string.Format("podflow_frame_{0}.jpg", Guid.NewGuid().ToString("N").Substring(0, 10)));
+            string tmpJpg = Path.Combine(Path.GetTempPath(), string.Format("weepogs_frame_{0}.jpg", Guid.NewGuid().ToString("N").Substring(0, 10)));
             try
             {
                 string seekArg = seekSec > 0.0

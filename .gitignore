@@ -2,6 +2,8 @@
 bin/
 obj/
 dist/
+weepogs.exe
+weepogs.old.exe
 PodFlow.exe
 PodFlow.old.exe
 

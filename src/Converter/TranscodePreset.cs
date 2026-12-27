@@ -1,6 +1,6 @@
 using System.Collections.Generic;
 
-namespace PodFlow.Converter
+namespace Weepogs.Converter
 {
     public class TranscodePreset
     {

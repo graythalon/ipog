@@ -2,9 +2,9 @@ using System;
 using System.IO;
 using System.Collections.Generic;
 using System.Windows.Media.Imaging;
-using PodFlow.Storage;
+using Weepogs.Storage;
 
-namespace PodFlow.Models
+namespace Weepogs.Models
 {
     public class AlbumArtGroup
     {

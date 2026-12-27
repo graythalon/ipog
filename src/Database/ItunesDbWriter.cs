@@ -2,9 +2,9 @@ using System;
 using System.IO;
 using System.Text;
 using System.Collections.Generic;
-using PodFlow.Models;
+using Weepogs.Models;
 
-namespace PodFlow.Database
+namespace Weepogs.Database
 {
     /// <summary>
     /// libgpod-compliant binary iTunesDB generator for iPod Classic (5G, 5.5G, 6G, 6.5G, 7G),
@@ -787,7 +787,7 @@ namespace PodFlow.Database
             uint nowMac = ToMacTime(DateTime.Now);
 
             ulong dbId = (existingMeta != null && existingMeta.DbId != 0) ? existingMeta.DbId : 0x000A270012345678UL;
-            ulong id0x24 = (existingMeta != null && existingMeta.Id0x24 != 0) ? existingMeta.Id0x24 : 0x504F44464C4F5701UL;
+            ulong id0x24 = (existingMeta != null && existingMeta.Id0x24 != 0) ? existingMeta.Id0x24 : 0x574545504F475301UL;
             ulong persistentId = (existingMeta != null && existingMeta.PersistentId != 0) ? existingMeta.PersistentId : 0x20260A2700000001UL;
 
             // Map old track IDs to newly assigned track IDs (starting at FIRST_IPOD_ID = 52) so playlists stay valid

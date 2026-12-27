@@ -16,14 +16,14 @@ using System.Windows.Shapes;
 using System.Windows.Shell;
 using System.Windows.Threading;
 using Microsoft.Win32;
-using PodFlow.Models;
-using PodFlow.Database;
-using PodFlow.Storage;
-using PodFlow.Converter;
-using PodFlow.UI;
+using Weepogs.Models;
+using Weepogs.Database;
+using Weepogs.Storage;
+using Weepogs.Converter;
+using Weepogs.UI;
 using Path = System.Windows.Shapes.Path;
 
-namespace PodFlow
+namespace Weepogs
 {
     public class MainWindow : Window
     {
@@ -200,7 +200,7 @@ namespace PodFlow
         {
             _appRootDir = AppDomain.CurrentDomain.BaseDirectory;
 
-            Title = "PodFlow";
+            Title = "weepogs";
             Width = 1140;
             Height = 740;
             MinWidth = 880;
@@ -418,7 +418,7 @@ namespace PodFlow
 
             TextBlock titleTxt = new TextBlock
             {
-                Text = "PodFlow",
+                Text = "weepogs",
                 FontSize = 13.5,
                 FontWeight = FontWeights.SemiBold,
                 VerticalAlignment = VerticalAlignment.Center
@@ -2710,7 +2710,7 @@ namespace PodFlow
             TrackItem t = btn != null ? btn.Tag as TrackItem : null;
             if (t == null || _currentIpod == null || _isBusy) return;
 
-            if (MessageBox.Show(string.Format("Delete \"{0}\" from iPod?", t.DisplayTitle), "PodFlow", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
+            if (MessageBox.Show(string.Format("Delete \"{0}\" from iPod?", t.DisplayTitle), "weepogs", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
                 return;
 
             StopPlayback();
@@ -2945,7 +2945,7 @@ namespace PodFlow
             }
             if (!res.Success)
             {
-                MessageBox.Show(res.Message ?? "Failed to save database.", "PodFlow", MessageBoxButton.OK, MessageBoxImage.Error);
+                MessageBox.Show(res.Message ?? "Failed to save database.", "weepogs", MessageBoxButton.OK, MessageBoxImage.Error);
                 return false;
             }
             return true;
@@ -3197,12 +3197,12 @@ namespace PodFlow
 
                 if (failedErrors.Count > 0)
                 {
-                    MessageBox.Show(string.Join("\n", failedErrors.ToArray()), "PodFlow Sync", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    MessageBox.Show(string.Join("\n", failedErrors.ToArray()), "weepogs Sync", MessageBoxButton.OK, MessageBoxImage.Warning);
                 }
             }
             catch (Exception ex)
             {
-                MessageBox.Show("Sync error: " + ex.Message, "PodFlow", MessageBoxButton.OK, MessageBoxImage.Error);
+                MessageBox.Show("Sync error: " + ex.Message, "weepogs", MessageBoxButton.OK, MessageBoxImage.Error);
             }
             finally
             {
@@ -3322,7 +3322,7 @@ namespace PodFlow
             {
                 SetJobState(false);
                 if (err != "Cancelled")
-                    MessageBox.Show("Conversion failed: " + (err ?? "Unknown error"), "PodFlow", MessageBoxButton.OK, MessageBoxImage.Error);
+                    MessageBox.Show("Conversion failed: " + (err ?? "Unknown error"), "weepogs", MessageBoxButton.OK, MessageBoxImage.Error);
                 return;
             }
 
@@ -3392,7 +3392,7 @@ namespace PodFlow
                 catch (Exception ex)
                 {
                     SetJobState(false);
-                    MessageBox.Show("Video transfer failed: " + ex.Message, "PodFlow", MessageBoxButton.OK, MessageBoxImage.Error);
+                    MessageBox.Show("Video transfer failed: " + ex.Message, "weepogs", MessageBoxButton.OK, MessageBoxImage.Error);
                 }
                 finally
                 {
@@ -3532,7 +3532,7 @@ namespace PodFlow
                 string ipodControl = System.IO.Path.Combine(path, "iPod_Control");
                 if (!Directory.Exists(ipodControl))
                 {
-                    if (MessageBox.Show("Initialize iPod folder structure here?", "PodFlow", MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes)
+                    if (MessageBox.Show("Initialize iPod folder structure here?", "weepogs", MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes)
                         IpodDevice.EnsureInitialized(path);
                 }
 

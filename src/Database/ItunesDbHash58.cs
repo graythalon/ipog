@@ -2,7 +2,7 @@ using System;
 using System.Security.Cryptography;
 using System.Text;
 
-namespace PodFlow.Database
+namespace Weepogs.Database
 {
     /// <summary>
     /// Exact C# implementation of Apple iPod Classic (6G / 6.5G / 7G) &amp; Nano (3G / 4G)

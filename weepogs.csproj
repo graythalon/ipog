@@ -6,13 +6,13 @@
     <Platform Condition=" '$(Platform)' == '' ">AnyCPU</Platform>
     <ProjectGuid>{B4E28822-D191-4475-8D8B-36940C5A0399}</ProjectGuid>
     <OutputType>WinExe</OutputType>
-    <RootNamespace>PodFlow</RootNamespace>
-    <AssemblyName>PodFlow</AssemblyName>
+    <RootNamespace>Weepogs</RootNamespace>
+    <AssemblyName>weepogs</AssemblyName>
     <TargetFrameworkVersion>v4.8</TargetFrameworkVersion>
     <FileAlignment>512</FileAlignment>
     <WarningLevel>4</WarningLevel>
     <AutoGenerateBindingRedirects>true</AutoGenerateBindingRedirects>
-    <ApplicationIcon>assets\podflow.ico</ApplicationIcon>
+    <ApplicationIcon>assets\weepogs.ico</ApplicationIcon>
   </PropertyGroup>
   <PropertyGroup Condition=" '$(Configuration)|$(Platform)' == 'Release|AnyCPU' ">
     <PlatformTarget>AnyCPU</PlatformTarget>
@@ -56,8 +56,8 @@
     <Compile Include="src\UI\ModernControls.cs" />
   </ItemGroup>
   <ItemGroup>
-    <EmbeddedResource Include="assets\podflow.png">
-      <LogicalName>podflow.png</LogicalName>
+    <EmbeddedResource Include="assets\weepogs.png">
+      <LogicalName>weepogs.png</LogicalName>
     </EmbeddedResource>
   </ItemGroup>
   <Import Project="$(MSBuildToolsPath)\Microsoft.CSharp.targets" />

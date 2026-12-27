@@ -1,6 +1,6 @@
 # Third-Party Notices
 
-PodFlow is original native C# / WPF software licensed under the MIT License (see [LICENSE](LICENSE)), with the following third-party acknowledgments:
+weepogs is original native C# / WPF software licensed under the MIT License (see [LICENSE](LICENSE)), with the following third-party acknowledgments:
 
 ## 1. libgpod Hash58 Algorithm (`src/Database/ItunesDbHash58.cs`)
 The iPod Classic / Nano Hash58 `iTunesDB` signing implementation in `src/Database/ItunesDbHash58.cs` is ported from `itdb_hash58.c` in `libgpod`, which is licensed under the 3-Clause BSD License:
@@ -19,4 +19,4 @@ The iPod Classic / Nano Hash58 `iTunesDB` signing implementation in `src/Databas
 Portable Windows releases bundle an unmodified `ffmpeg.exe` binary invoked as an external command-line process (`Process.Start`) for video/audio transcoding. FFmpeg is a trademark of Fabrice Bellard and is licensed under the LGPL/GPL - see https://ffmpeg.org/legal.html for license terms and full source code.
 
 ## 3. Trademarks
-Apple, iPod, iPod Classic, iPod Nano, and iTunes are trademarks of Apple Inc. PodFlow is an independent open-source project and is not affiliated with, endorsed by, or supported by Apple Inc.
+Apple, iPod, iPod Classic, iPod Nano, and iTunes are trademarks of Apple Inc. weepogs is an independent open-source project and is not affiliated with, endorsed by, or supported by Apple Inc.

@@ -2,7 +2,7 @@ using System;
 using System.IO;
 using System.Collections.Generic;
 
-namespace PodFlow.Models
+namespace Weepogs.Models
 {
     public class IpodDevice
     {

@@ -1,6 +1,6 @@
 using System.Collections.Generic;
 
-namespace PodFlow.Models
+namespace Weepogs.Models
 {
     public class Playlist
     {

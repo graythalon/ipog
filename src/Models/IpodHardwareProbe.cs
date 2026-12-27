@@ -6,9 +6,9 @@ using System.Text;
 using System.Text.RegularExpressions;
 using Microsoft.Win32;
 using Microsoft.Win32.SafeHandles;
-using PodFlow.Database;
+using Weepogs.Database;
 
-namespace PodFlow.Models
+namespace Weepogs.Models
 {
     public class IpodHardwareInfo
     {
@@ -400,6 +400,7 @@ namespace PodFlow.Models
             string[] candidates = new string[]
             {
                 Path.Combine(itunesDir, "iTunesDB"),
+                Path.Combine(itunesDir, "iTunesDB.weepogs_orig"),
                 Path.Combine(itunesDir, "iTunesDB.podflow_orig"),
                 Path.Combine(itunesDir, "iTunesDB.bak")
             };
